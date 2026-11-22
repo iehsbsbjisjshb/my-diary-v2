@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diary-v2-v49';
+const CACHE_NAME = 'diary-v2-v50';
 
 const STATIC_ASSETS = [
   './',
@@ -24,9 +24,8 @@ const STATIC_ASSETS = [
 
 const PRECACHE_ASSETS = STATIC_ASSETS;
 
-// Установка: прекэширование всех статических файлов и немедленный переход к активации
+// Установка: прекэширование всех статических файлов (активация — по команде пользователя SKIP_WAITING)
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(STATIC_ASSETS);

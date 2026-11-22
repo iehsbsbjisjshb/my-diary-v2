@@ -1,5 +1,5 @@
 import { getState, setState, resetState } from '../storage.js';
-import { isConfigured, pullAndMerge, pushImmediate, setInitialLoadComplete } from '../sync.js';
+import { isConfigured, pullAndMerge, pushImmediate, setInitialLoadComplete, shouldPushAfterPull } from '../sync.js';
 import { showToast } from '../toast.js';
 import { setupDatePicker } from './datepicker.js';
 
@@ -27,6 +27,13 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function cleanup() {
+  isAddingGoal = false;
+  editingGoalId = null;
+  isResetModalOpen = false;
+  resetInputValue = '';
 }
 
 export function render(container, state) {
@@ -75,18 +82,21 @@ export function render(container, state) {
                 ? `<div class="settings-empty">Цели пока не заданы.</div>`
                 : goals
                     .map(
-                      (g) => `
-                  <div class="goal-manage-item" data-goal-id="${g.id}">
+                      (g) => {
+                        const safeGoalId = escapeHtml(g.id);
+                        return `
+                  <div class="goal-manage-item" data-goal-id="${safeGoalId}">
                     <div class="goal-manage-info">
                       <span class="goal-manage-title">${escapeHtml(g.title)}</span>
                       ${g.deadline ? `<span class="goal-manage-deadline">до ${escapeHtml(g.deadline)}</span>` : ''}
                     </div>
                     <div class="goal-manage-actions">
-                      <button class="btn btn-secondary btn-sm btn-edit-goal" data-edit-goal-id="${g.id}" title="Редактировать" aria-label="Редактировать"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
-                      <button class="btn-delete-goal" data-delete-goal-id="${g.id}" title="Удалить цель" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+                      <button class="btn btn-secondary btn-sm btn-edit-goal" data-edit-goal-id="${safeGoalId}" title="Редактировать" aria-label="Редактировать"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+                      <button class="btn-delete-goal" data-delete-goal-id="${safeGoalId}" title="Удалить цель" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                     </div>
                   </div>
-                `
+                `;
+                      }
                     )
                     .join('')
             }
@@ -147,6 +157,7 @@ export function render(container, state) {
               <button type="button" class="btn btn-accent btn-sm" id="btn-sync-now" ${isSyncing ? 'disabled' : ''}>
                 ${isSyncing ? 'Синхронизация...' : 'Синхронизировать сейчас'}
               </button>
+              ${syncUrl || syncSecret ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-clear-sync">Отключить</button>' : ''}
             </div>
           </form>
 
@@ -246,7 +257,7 @@ export function render(container, state) {
 function renderGoalForm(goal, isNew) {
   const isTitleEmpty = !goal.title || !goal.title.trim();
   return `
-    <form class="goal-inline-form" id="form-goal" data-is-new="${isNew ? '1' : '0'}" data-goal-id="${goal.id || ''}">
+    <form class="goal-inline-form" id="form-goal" data-is-new="${isNew ? '1' : '0'}" data-goal-id="${escapeHtml(goal.id || '')}">
       <div class="form-row goal-form-row">
         <div class="form-col goal-title-col">
           <label class="form-label">Название цели *</label>
@@ -269,7 +280,7 @@ async function handleManualSync(container) {
   const url = (container.querySelector('#sync-url')?.value || '').trim();
   const secret = (container.querySelector('#sync-secret')?.value || '').trim();
 
-  if (url) localStorage.setItem('syncUrl', url);
+  localStorage.setItem('syncUrl', url);
   if (secret) localStorage.setItem('syncSecret', secret);
 
   if (!isConfigured()) {
@@ -439,6 +450,16 @@ function attachEventListeners(container, state) {
       if (merged) {
         syncStatusMessage = `Данные успешно загружены с сервера (${new Date().toLocaleTimeString('ru-RU')})`;
         showToast('Данные синхронизированы', { type: 'success' });
+      } else if (shouldPushAfterPull()) {
+        setInitialLoadComplete(true);
+        const pushed = await pushImmediate(getState());
+        if (pushed) {
+          syncStatusMessage = `Локальные изменения отправлены на сервер (${new Date().toLocaleTimeString('ru-RU')})`;
+          showToast('Данные синхронизированы', { type: 'success' });
+        } else {
+          syncStatusMessage = 'Ошибка отправки данных на сервер';
+          showToast('Синхронизация не удалась', { type: 'error' });
+        }
       } else {
         syncStatusMessage = 'Сервер ответил, но данных нет или неверный ключ';
         showToast('Данные на сервере не найдены', { type: 'error' });
@@ -457,6 +478,17 @@ function attachEventListeners(container, state) {
     handleManualSync(container);
   });
 
+  container.querySelector('#btn-clear-sync')?.addEventListener('click', () => {
+    if (!confirm('Отключить синхронизацию и удалить сохранённый URL и секретный ключ на этом устройстве?')) return;
+    localStorage.removeItem('syncUrl');
+    localStorage.removeItem('syncSecret');
+    localStorage.removeItem('syncLastSync');
+    localStorage.removeItem('syncDirty');
+    syncStatusMessage = 'Синхронизация отключена';
+    showToast('Настройки синхронизации очищены', { type: 'info' });
+    render(container, getState());
+  });
+
   // 4. ДАННЫЕ (ЭКСПОРТ / ИМПОРТ / СБРОС)
   container.querySelector('#btn-export-json')?.addEventListener('click', () => {
     const currentState = getState();
@@ -468,7 +500,7 @@ function attachEventListeners(container, state) {
     a.href = url;
     a.download = `diary-v2-backup-${nowISO}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   container.querySelector('#input-import-json')?.addEventListener('change', (e) => {
@@ -500,7 +532,7 @@ function attachEventListeners(container, state) {
         sanitize(imported);
 
         if (confirm('Заменить текущие данные данными из выбранного файла?')) {
-          setState(() => imported);
+          setState(() => imported, { replace: true });
           showToast('Данные успешно импортированы', { type: 'success' });
         }
       } catch (err) {

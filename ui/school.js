@@ -74,6 +74,10 @@ function getKnownSubjects(state) {
   return Array.from(subjects).sort();
 }
 
+export function cleanup() {
+  reschedulingHwId = null;
+}
+
 export function render(container, state) {
   const now = new Date();
   const todayISO = formatDateISO(now);
@@ -185,7 +189,7 @@ function renderScheduleTab(schedule, meta) {
               <h3>Замена расписания на дату</h3>
               <div class="override-date-select">
                 <label>Дата:</label>
-                <input type="date" class="form-input form-date-input" id="override-date-input" value="${activeOverrideDate}" />
+                <input type="date" class="form-input form-date-input" id="override-date-input" value="${escapeHtml(activeOverrideDate)}" />
               </div>
             </div>
 
@@ -526,25 +530,27 @@ function renderHomeworkTab(homework, knownSubjects, meta) {
 
 function renderHomeworkItem(h, isOverdue) {
   const isRescheduling = reschedulingHwId === h.id;
+  const safeId = escapeHtml(h.id);
+  const safeDue = escapeHtml(h.dueDate);
 
   return `
     <div class="hw-item ${isOverdue ? 'hw-item-overdue' : ''} ${h.done ? 'hw-item-done' : ''}">
       <div class="hw-item-main">
         <label class="task-checkbox-label" title="Отметить выполненной">
-          <input type="checkbox" class="hw-checkbox" data-hw-id="${h.id}" ${h.done ? 'checked' : ''} />
+          <input type="checkbox" class="hw-checkbox" data-hw-id="${safeId}" ${h.done ? 'checked' : ''} />
         </label>
         <div class="hw-item-body">
           <div class="hw-item-meta">
             <span class="hw-subject-badge">${escapeHtml(h.subject)}</span>
-            <span class="hw-due-badge ${isOverdue ? 'due-overdue' : ''}">${escapeHtml(h.dueDate)}</span>
+            <span class="hw-due-badge ${isOverdue ? 'due-overdue' : ''}">${safeDue}</span>
           </div>
           <div class="hw-title ${h.done ? 'hw-title-done' : ''}">${escapeHtml(h.title)}</div>
         </div>
       </div>
 
       <div class="hw-item-actions">
-        <button class="btn btn-secondary btn-sm btn-reschedule" data-hw-id="${h.id}">Перенести</button>
-        <button class="btn-delete-hw" data-delete-hw-id="${h.id}" title="Удалить" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <button class="btn btn-secondary btn-sm btn-reschedule" data-hw-id="${safeId}">Перенести</button>
+        <button class="btn-delete-hw" data-delete-hw-id="${safeId}" title="Удалить" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <!-- Инлайн форма переноса срока -->
@@ -553,8 +559,8 @@ function renderHomeworkItem(h, isOverdue) {
           ? `
           <div class="hw-reschedule-box">
             <label>Новая дата:</label>
-            <input type="date" class="form-input reschedule-date-input" data-hw-id="${h.id}" value="${h.dueDate}" />
-            <button class="btn btn-accent btn-sm btn-save-reschedule" data-hw-id="${h.id}">ОК</button>
+            <input type="date" class="form-input reschedule-date-input" data-hw-id="${safeId}" value="${safeDue}" />
+            <button class="btn btn-accent btn-sm btn-save-reschedule" data-hw-id="${safeId}">ОК</button>
             <button class="btn btn-secondary btn-sm btn-cancel-reschedule">Отмена</button>
           </div>
           `

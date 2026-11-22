@@ -216,8 +216,3 @@ export function showToast(message, options = {}) {
 
   return toast;
 }
-
-if (typeof window !== 'undefined') {
-  window.showToast = showToast;
-  window.dismissToast = dismissToast;
-}

@@ -27,6 +27,34 @@ function formatNoteDate(isoStr) {
   return `${day} ${month}, ${hours}:${minutes}`;
 }
 
+export function cleanup() {
+  activeNoteModal = null;
+  if (window._notesKeyHandler) {
+    window.removeEventListener('keydown', window._notesKeyHandler);
+    window._notesKeyHandler = null;
+  }
+}
+
+function getFilteredNotes(notes, query) {
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return notes;
+  return notes.filter(
+    (n) =>
+      (n.title || '').toLowerCase().includes(q) ||
+      (n.text || '').toLowerCase().includes(q)
+  );
+}
+
+function renderNotesListHtml(filteredNotes, rawQuery) {
+  const q = (rawQuery || '').trim();
+  if (filteredNotes.length === 0) {
+    return q
+      ? `<div class="notes-empty">Ничего не найдено по запросу «${escapeHtml(rawQuery)}»</div>`
+      : `<div class="notes-empty">Заметок пока нет. Нажмите «+ Новая заметка», чтобы создать первую.</div>`;
+  }
+  return filteredNotes.map((note) => renderNoteCard(note)).join('');
+}
+
 export function render(container, state) {
   const notes = [...(state.notes || [])];
 
@@ -36,14 +64,7 @@ export function render(container, state) {
     return db - da;
   });
 
-  const query = notesSearchQuery.trim().toLowerCase();
-  const filteredNotes = query
-    ? notes.filter(
-        (n) =>
-          (n.title || '').toLowerCase().includes(query) ||
-          (n.text || '').toLowerCase().includes(query)
-      )
-    : notes;
+  const filteredNotes = getFilteredNotes(notes, notesSearchQuery);
 
   container.innerHTML = `
     <div class="notes-screen">
@@ -62,24 +83,14 @@ export function render(container, state) {
             placeholder="Поиск по заметкам..." 
             value="${escapeHtml(notesSearchQuery)}" 
           />
-          ${
-            notesSearchQuery
-              ? '<button class="notes-search-clear" id="btn-clear-notes-search" type="button" title="Очистить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>'
-              : ''
-          }
+          <button class="notes-search-clear" id="btn-clear-notes-search" type="button" title="Очистить" ${notesSearchQuery ? '' : 'hidden'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
         <button class="btn btn-accent btn-sm" id="btn-open-add-note">+ Новая заметка</button>
       </div>
 
       <!-- Список заметок -->
       <div class="notes-list">
-        ${
-          filteredNotes.length === 0
-            ? query
-              ? `<div class="notes-empty">Ничего не найдено по запросу «${escapeHtml(notesSearchQuery)}»</div>`
-              : `<div class="notes-empty">Заметок пока нет. Нажмите «+ Новая заметка», чтобы создать первую.</div>`
-            : filteredNotes.map((note) => renderNoteCard(note)).join('')
-        }
+        ${renderNotesListHtml(filteredNotes, notesSearchQuery)}
       </div>
 
       <!-- Модальное окно создания / редактирования заметки -->
@@ -92,15 +103,16 @@ export function render(container, state) {
 }
 
 function renderNoteCard(note) {
+  const safeId = escapeHtml(note.id);
   return `
-    <div class="note-card" data-note-id="${note.id}">
-      <div class="note-card-main note-content-clickable" data-note-id="${note.id}" title="Нажмите для редактирования">
+    <div class="note-card" data-note-id="${safeId}">
+      <div class="note-card-main note-content-clickable" data-note-id="${safeId}" title="Нажмите для редактирования">
         ${note.title ? `<div class="note-title">${escapeHtml(note.title)}</div>` : ''}
         <div class="note-text">${escapeHtml(note.text)}</div>
         <div class="note-date">${formatNoteDate(note.created)}</div>
       </div>
       <div class="note-actions">
-        <button class="btn-delete-note" data-delete-note-id="${note.id}" title="Удалить заметку" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <button class="btn-delete-note" data-delete-note-id="${safeId}" title="Удалить заметку" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
     </div>
   `;
@@ -116,7 +128,7 @@ function renderNoteModalHtml(fields) {
           <button class="modal-close" id="btn-close-note-modal" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
 
-        <form class="note-modal-form" id="form-note-modal" data-mode="${fields.isNew ? 'new' : 'edit'}" data-note-id="${fields.id || ''}">
+        <form class="note-modal-form" id="form-note-modal" data-mode="${fields.isNew ? 'new' : 'edit'}" data-note-id="${escapeHtml(fields.id || '')}">
           <div class="form-group">
             <label class="form-label" for="note-title-input">Заголовок (опционально)</label>
             <input 
@@ -164,24 +176,37 @@ function attachEventListeners(container, state) {
   window._notesKeyHandler = onKeyDown;
   window.addEventListener('keydown', onKeyDown);
 
-  // Поиск по заметкам
+  // Поиск по заметкам без полного пересоздания DOM (сохраняет фокус и экранную клавиатуру на мобильных)
   const searchInput = container.querySelector('#notes-search-input');
+  const clearSearchBtn = container.querySelector('#btn-clear-notes-search');
+  const notesListEl = container.querySelector('.notes-list');
+
+  const updateFilteredList = () => {
+    if (clearSearchBtn) clearSearchBtn.hidden = !notesSearchQuery;
+    if (!notesListEl) return;
+    const latestNotes = [...(getState().notes || [])].sort((a, b) => {
+      const da = a.created ? new Date(a.created).getTime() : 0;
+      const db = b.created ? new Date(b.created).getTime() : 0;
+      return db - da;
+    });
+    notesListEl.innerHTML = renderNotesListHtml(getFilteredNotes(latestNotes, notesSearchQuery), notesSearchQuery);
+  };
+
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       notesSearchQuery = e.target.value;
-      render(container, getState());
-      const nextInput = container.querySelector('#notes-search-input');
-      if (nextInput) {
-        nextInput.focus();
-        nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
-      }
+      updateFilteredList();
     });
   }
 
   // Очистка поиска
-  container.querySelector('#btn-clear-notes-search')?.addEventListener('click', () => {
+  clearSearchBtn?.addEventListener('click', () => {
     notesSearchQuery = '';
-    render(container, getState());
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus();
+    }
+    updateFilteredList();
   });
 
   // Открытие модалки создания заметки
@@ -194,11 +219,40 @@ function attachEventListeners(container, state) {
     render(container, getState());
   });
 
-  // Клик по заметке для редактирования
-  container.querySelectorAll('.note-content-clickable').forEach((el) => {
-    el.addEventListener('click', () => {
-      const id = el.getAttribute('data-note-id');
-      const note = (state.notes || []).find((n) => n.id === id);
+  // Делегирование кликов по списку заметок (работает и после живой фильтрации)
+  notesListEl?.addEventListener('click', (e) => {
+    const deleteBtn = e.target.closest('.btn-delete-note');
+    if (deleteBtn) {
+      e.stopPropagation();
+      const id = deleteBtn.getAttribute('data-delete-note-id');
+      const noteToDelete = (getState().notes || []).find((n) => n.id === id);
+      if (!noteToDelete) return;
+
+      setState((prev) => ({
+        ...prev,
+        notes: (prev.notes || []).filter((n) => n.id !== id)
+      }));
+
+      showToast('Заметка удалена', {
+        duration: 4000,
+        action: {
+          text: 'Отменить',
+          onClick: () => {
+            setState((prev) => ({
+              ...prev,
+              notes: [...(prev.notes || []), noteToDelete]
+            }));
+            showToast('Заметка восстановлена', { type: 'success' });
+          }
+        }
+      });
+      return;
+    }
+
+    const cardMain = e.target.closest('.note-content-clickable');
+    if (cardMain) {
+      const id = cardMain.getAttribute('data-note-id');
+      const note = (getState().notes || []).find((n) => n.id === id);
       if (note) {
         activeNoteModal = {
           isNew: false,
@@ -208,7 +262,7 @@ function attachEventListeners(container, state) {
         };
         render(container, getState());
       }
-    });
+    }
   });
 
   // Закрытие модалки заметки
@@ -286,34 +340,5 @@ function attachEventListeners(container, state) {
       }));
       showToast('Сохранено', { type: 'success' });
     }
-  });
-
-  // Кнопка удаления заметки с Undo Toast
-  container.querySelectorAll('.btn-delete-note').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = btn.getAttribute('data-delete-note-id');
-      const noteToDelete = (state.notes || []).find((n) => n.id === id);
-      if (!noteToDelete) return;
-
-      setState((prev) => ({
-        ...prev,
-        notes: (prev.notes || []).filter((n) => n.id !== id)
-      }));
-
-      showToast('Заметка удалена', {
-        duration: 4000,
-        action: {
-          text: 'Отменить',
-          onClick: () => {
-            setState((prev) => ({
-              ...prev,
-              notes: [...(prev.notes || []), noteToDelete]
-            }));
-            showToast('Заметка восстановлена', { type: 'success' });
-          }
-        }
-      });
-    });
   });
 }

@@ -1,5 +1,5 @@
 import { getState, setState, onStateChange } from './storage.js';
-import { isConfigured, pullAndMerge, push, setInitialLoadComplete } from './sync.js';
+import { isConfigured, pullAndMerge, push, pushImmediate, setInitialLoadComplete, shouldPushAfterPull } from './sync.js';
 import { showToast } from './toast.js';
 import * as todayScreen from './ui/today.js';
 import * as weekScreen from './ui/week.js';
@@ -64,8 +64,12 @@ export function renderCurrentRoute() {
 
   const container = getAppContainer();
   if (container && typeof screen.render === 'function') {
-    // Анимация плавного появления только при реальном переходе между вкладками
+    // Очистка обработчиков и открытых модалок предыдущего экрана при смене вкладки
     if (routeKey !== lastRenderedRouteKey) {
+      const prevScreen = lastRenderedRouteKey ? routes[lastRenderedRouteKey] : null;
+      if (typeof prevScreen?.cleanup === 'function') {
+        prevScreen.cleanup();
+      }
       container.classList.remove('page-fade-in');
       void container.offsetWidth; // Force reflow
       container.classList.add('page-fade-in');
@@ -86,16 +90,14 @@ export function renderCurrentRoute() {
           </div>
           <h3 style="color: #ef4444; margin-bottom: 0.5rem; font-size: 1.15rem;">Ошибка при отображении раздела</h3>
           <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; max-width: 480px; margin-left: auto; margin-right: auto;">${escapeHtml(err.message || 'Неизвестная ошибка')}</p>
-          <button type="button" class="btn btn-accent btn-sm" onclick="window.location.reload()">Перезагрузить страницу</button>
+          <button type="button" class="btn btn-accent btn-sm" id="btn-route-reload">Перезагрузить страницу</button>
         </div>
       `;
+      container.querySelector('#btn-route-reload')?.addEventListener('click', () => {
+        window.location.reload();
+      });
     }
   }
-}
-
-// Глобальный доступ для вызова перерисовки из других модулей (например, sync.js)
-if (typeof window !== 'undefined') {
-  window.renderCurrentRoute = renderCurrentRoute;
 }
 
 // Слушатель роутинга
@@ -136,6 +138,12 @@ async function syncOnStart() {
     const success = await pullAndMerge();
     if (success) {
       showToast('Синхронизировано', { type: 'success' });
+    } else if (shouldPushAfterPull()) {
+      setInitialLoadComplete(true);
+      const pushed = await pushImmediate(getState());
+      if (pushed) {
+        showToast('Синхронизировано', { type: 'success' });
+      }
     }
   } catch (err) {
     console.warn('Initial sync error:', err);
@@ -160,8 +168,9 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
 
   let refreshing = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
+    if (!hadController || refreshing) return;
     refreshing = true;
     window.location.reload();
   });

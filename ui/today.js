@@ -118,6 +118,16 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+export function cleanup() {
+  activeModal = null;
+  activeTaskModal = null;
+  isEditingReview = false;
+  if (window._todayKeyHandler) {
+    window.removeEventListener('keydown', window._todayKeyHandler);
+    window._todayKeyHandler = null;
+  }
+}
+
 export function render(container, state) {
   const now = new Date();
   const todayISO = formatDateISO(now);
@@ -156,7 +166,6 @@ export function render(container, state) {
   };
 
   const todayMinutes = (chinese.history && chinese.history[todayISO]) || 0;
-  const selectedDayMinutes = (chinese.history && chinese.history[selectedDateISO]) || 0;
   const currentDailyGoal = chinese.currentDailyGoal || chinese.dailyGoalMinutes || 30;
   const minutesPercent = Math.min(100, Math.round((todayMinutes / currentDailyGoal) * 100));
 
@@ -337,8 +346,10 @@ export function render(container, state) {
             <div class="overdue-list">
               ${overdueTasks
                 .map(
-                  (t) => `
-                <div class="overdue-item" data-id="${t.id}" data-type="task">
+                  (t) => {
+                    const safeTaskId = escapeHtml(t.id);
+                    return `
+                <div class="overdue-item" data-id="${safeTaskId}" data-type="task">
                   <div class="overdue-item-info">
                     <span class="overdue-date">${escapeHtml(formatShortDate(t.date))}</span>
                     <span class="overdue-title-text">${escapeHtml(t.title)}</span>
@@ -349,31 +360,35 @@ export function render(container, state) {
                     }
                   </div>
                   <div class="overdue-actions">
-                    <button class="btn-overdue btn-overdue-done" data-action="done" data-id="${t.id}" data-type="task">Готово</button>
-                    <button class="btn-overdue btn-overdue-tomorrow" data-action="tomorrow" data-id="${t.id}" data-type="task">На завтра</button>
-                    <button class="btn-overdue btn-overdue-delete" data-action="delete" data-id="${t.id}" data-type="task">Удалить</button>
+                    <button class="btn-overdue btn-overdue-done" data-action="done" data-id="${safeTaskId}" data-type="task">Готово</button>
+                    <button class="btn-overdue btn-overdue-tomorrow" data-action="tomorrow" data-id="${safeTaskId}" data-type="task">На завтра</button>
+                    <button class="btn-overdue btn-overdue-delete" data-action="delete" data-id="${safeTaskId}" data-type="task">Удалить</button>
                   </div>
                 </div>
-              `
+              `;
+                  }
                 )
                 .join('')}
 
               ${overdueHomework
                 .map(
-                  (h) => `
-                <div class="overdue-item" data-id="${h.id}" data-type="homework">
+                  (h) => {
+                    const safeHwId = escapeHtml(h.id);
+                    return `
+                <div class="overdue-item" data-id="${safeHwId}" data-type="homework">
                   <div class="overdue-item-info">
                     <span class="overdue-date">${escapeHtml(formatShortDate(h.dueDate))}</span>
                     <span class="overdue-title-text">${escapeHtml(h.subject ? `${h.subject}: ` : '')}${escapeHtml(h.title)}</span>
                     <span class="task-chip chip-homework">Домашка</span>
                   </div>
                   <div class="overdue-actions">
-                    <button class="btn-overdue btn-overdue-done" data-action="done" data-id="${h.id}" data-type="homework">Готово</button>
-                    <button class="btn-overdue btn-overdue-tomorrow" data-action="tomorrow" data-id="${h.id}" data-type="homework">На завтра</button>
-                    <button class="btn-overdue btn-overdue-delete" data-action="delete" data-id="${h.id}" data-type="homework">Удалить</button>
+                    <button class="btn-overdue btn-overdue-done" data-action="done" data-id="${safeHwId}" data-type="homework">Готово</button>
+                    <button class="btn-overdue btn-overdue-tomorrow" data-action="tomorrow" data-id="${safeHwId}" data-type="homework">На завтра</button>
+                    <button class="btn-overdue btn-overdue-delete" data-action="delete" data-id="${safeHwId}" data-type="homework">Удалить</button>
                   </div>
                 </div>
-              `
+              `;
+                  }
                 )
                 .join('')}
             </div>
@@ -590,13 +605,14 @@ function renderTimelineCard(item, meta = null) {
 
   const isTimePassed = !item.time || item.time <= currentHHMM;
   const isOverdueWarning = isViewingToday && !item.done && isEveningAlertTime && isTimePassed;
+  const safeId = escapeHtml(item.id);
 
   return `
     <div class="timeline-card ${item.done ? 'timeline-card-done' : ''} ${isRepetition ? 'timeline-card-repetition' : ''}">
       <div class="timeline-time">${timeDisplay}</div>
-      <div class="timeline-body ${!isHomework ? 'timeline-body-clickable' : ''}" data-task-id="${item.id}">
+      <div class="timeline-body ${!isHomework ? 'timeline-body-clickable' : ''}" data-task-id="${safeId}">
         <label class="task-checkbox-label" title="Отметить выполненной">
-          <input type="checkbox" class="today-item-checkbox" data-id="${item.id}" data-type="${item.itemType}" ${item.done ? 'checked' : ''} />
+          <input type="checkbox" class="today-item-checkbox" data-id="${safeId}" data-type="${item.itemType}" ${item.done ? 'checked' : ''} />
         </label>
         <span class="timeline-title ${item.done ? 'title-done' : ''}">
           ${
@@ -613,7 +629,7 @@ function renderTimelineCard(item, meta = null) {
       </div>
       ${
         !isHomework
-          ? `<button class="btn-task-action btn-timeline-delete" data-delete-task-id="${item.id}" title="Удалить задачу" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`
+          ? `<button class="btn-task-action btn-timeline-delete" data-delete-task-id="${safeId}" title="Удалить задачу" aria-label="Удалить"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`
           : ''
       }
     </div>
@@ -630,7 +646,7 @@ function renderTodayTaskModalHtml(fields) {
           <button class="modal-close" id="btn-close-today-task-modal" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
 
-        <form class="task-modal-form" id="form-today-task-modal" data-form-mode="${fields.isNew ? 'new' : 'edit'}" data-task-id="${fields.id || ''}">
+        <form class="task-modal-form" id="form-today-task-modal" data-form-mode="${fields.isNew ? 'new' : 'edit'}" data-task-id="${escapeHtml(fields.id || '')}">
           <div class="form-group">
             <label class="form-label" for="today-task-title-input">Название задачи *</label>
             <input 
@@ -651,7 +667,7 @@ function renderTodayTaskModalHtml(fields) {
                 type="date" 
                 id="today-task-date-input"
                 class="form-input form-task-date-input" 
-                value="${fields.date}" 
+                value="${escapeHtml(fields.date)}" 
                 required 
               />
             </div>

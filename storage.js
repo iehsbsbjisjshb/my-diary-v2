@@ -1,4 +1,7 @@
+import { showToast } from './toast.js';
+
 const STORAGE_KEY = 'diary-v2';
+const SYNC_DIRTY_KEY = 'syncDirty';
 
 export const SCHEDULE_10R_DEFAULT = {
   '1': [
@@ -232,7 +235,12 @@ export function syncHomeworkAndTasks(state, prevState = null) {
     prevHwMap.forEach((prevHw, prevHwId) => {
       if (!currentHwIds.has(prevHwId)) {
         const linkedTaskId = prevHw.taskId;
-        tasks = tasks.filter((t) => t.id !== linkedTaskId && t.homeworkId !== prevHwId);
+        tasks = tasks.filter((t) => {
+          const isLinked = t.id === linkedTaskId || t.homeworkId === prevHwId;
+          if (!isLinked) return true;
+          // Если задачу перевели из «Домашки» в другую категорию, сохраняем её
+          return t.category !== 'homework';
+        });
       }
     });
 
@@ -357,6 +365,91 @@ export function syncHomeworkAndTasks(state, prevState = null) {
   };
 }
 
+function normalizeState(parsed, prevStateForSync = null) {
+  const rawBase = (parsed.schedule?.base && typeof parsed.schedule.base === 'object')
+    ? parsed.schedule.base
+    : DEFAULT_STATE.schedule.base;
+
+  const base = {
+    '1': Array.isArray(rawBase['1']) ? rawBase['1'] : [],
+    '2': Array.isArray(rawBase['2']) ? rawBase['2'] : [],
+    '3': Array.isArray(rawBase['3']) ? rawBase['3'] : [],
+    '4': Array.isArray(rawBase['4']) ? rawBase['4'] : [],
+    '5': Array.isArray(rawBase['5']) ? rawBase['5'] : [],
+    '6': Array.isArray(rawBase['6']) ? rawBase['6'] : [],
+    '7': Array.isArray(rawBase['7']) ? rawBase['7'] : []
+  };
+
+  // Если базовое расписание пустое — автоматически инициализируем шаблоном 10Р
+  const hasLessons = Object.values(base).some((arr) => arr.length > 0);
+  if (!hasLessons) {
+    base['1'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['1']));
+    base['2'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['2']));
+    base['3'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['3']));
+    base['4'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['4']));
+    base['5'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['5']));
+    base['6'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['6']));
+    base['7'] = [];
+  }
+
+  const rawChinese = (parsed.chinese && typeof parsed.chinese === 'object') ? parsed.chinese : {};
+  const effectiveChinese = {
+    ...DEFAULT_STATE.chinese,
+    ...rawChinese,
+    groups: Array.isArray(rawChinese.groups) ? rawChinese.groups : [],
+    wordsTarget: (rawChinese.wordsTarget === 1200 || !rawChinese.wordsTarget) ? 3245 : rawChinese.wordsTarget,
+    currentDailyGoal: rawChinese.currentDailyGoal || rawChinese.dailyGoalMinutes || 30
+  };
+  const updatedChinese = updateDynamicDailyGoal(effectiveChinese, effectiveChinese.history || {});
+
+  const { words: _legacyWords, ...cleanParsed } = parsed;
+
+  const initialTasks = Array.isArray(cleanParsed.tasks) ? cleanParsed.tasks : [];
+  const initialHw = Array.isArray(cleanParsed.homework) ? cleanParsed.homework : [];
+  const synced = syncHomeworkAndTasks({ tasks: initialTasks, homework: initialHw }, prevStateForSync);
+
+  const needsPersist =
+    parsed.words !== undefined ||
+    updatedChinese.lastGoalDate !== rawChinese.lastGoalDate ||
+    updatedChinese.currentDailyGoal !== rawChinese.currentDailyGoal ||
+    updatedChinese.maxGoalReached !== rawChinese.maxGoalReached ||
+    rawChinese.wordsTarget === 1200 ||
+    !Array.isArray(rawChinese.groups) ||
+    synced.tasks.length !== initialTasks.length ||
+    synced.homework.length !== initialHw.length;
+
+  const normalized = {
+    ...DEFAULT_STATE,
+    ...cleanParsed,
+    version: 2,
+    updatedAt: parsed.updatedAt || new Date().toISOString(),
+    goals: Array.isArray(parsed.goals) ? parsed.goals : DEFAULT_STATE.goals,
+    tasks: synced.tasks,
+    homework: synced.homework,
+    notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+    chinese: updatedChinese,
+    schedule: {
+      ...DEFAULT_STATE.schedule,
+      ...(parsed.schedule && typeof parsed.schedule === 'object' ? parsed.schedule : {}),
+      base,
+      overrides: { ...(parsed.schedule?.overrides && typeof parsed.schedule.overrides === 'object' ? parsed.schedule.overrides : {}) },
+      bells: (Array.isArray(parsed.schedule?.bells) && parsed.schedule.bells.length > 0)
+        ? parsed.schedule.bells
+        : JSON.parse(JSON.stringify(DEFAULT_BELLS_WEEKDAY)),
+      saturdayBells: (Array.isArray(parsed.schedule?.saturdayBells) && parsed.schedule.saturdayBells.length > 0)
+        ? parsed.schedule.saturdayBells
+        : JSON.parse(JSON.stringify(DEFAULT_BELLS_SATURDAY))
+    },
+    weekPlan: {
+      ...DEFAULT_STATE.weekPlan,
+      plannedWeeks: Array.isArray(parsed.weekPlan?.plannedWeeks) ? parsed.weekPlan.plannedWeeks : []
+    }
+  };
+
+  return { normalized, needsPersist };
+}
+
 export function getState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -369,114 +462,24 @@ export function getState() {
       return initial;
     }
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {
         ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
         updatedAt: new Date().toISOString()
       };
     }
 
-    const rawBase = (parsed.schedule?.base && typeof parsed.schedule.base === 'object')
-      ? parsed.schedule.base
-      : DEFAULT_STATE.schedule.base;
-
-    const base = {
-      '1': Array.isArray(rawBase['1']) ? rawBase['1'] : [],
-      '2': Array.isArray(rawBase['2']) ? rawBase['2'] : [],
-      '3': Array.isArray(rawBase['3']) ? rawBase['3'] : [],
-      '4': Array.isArray(rawBase['4']) ? rawBase['4'] : [],
-      '5': Array.isArray(rawBase['5']) ? rawBase['5'] : [],
-      '6': Array.isArray(rawBase['6']) ? rawBase['6'] : [],
-      '7': Array.isArray(rawBase['7']) ? rawBase['7'] : []
-    };
-
-    // Если базовое расписание пустое — автоматически инициализируем шаблоном 10Р
-    const hasLessons = Object.values(base).some((arr) => arr.length > 0);
-    if (!hasLessons) {
-      base['1'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['1']));
-      base['2'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['2']));
-      base['3'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['3']));
-      base['4'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['4']));
-      base['5'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['5']));
-      base['6'] = JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT['6']));
-      base['7'] = [];
-    }
-
-    const rawChinese = (parsed.chinese && typeof parsed.chinese === 'object') ? parsed.chinese : {};
-    const effectiveChinese = {
-      ...DEFAULT_STATE.chinese,
-      ...rawChinese,
-      groups: Array.isArray(rawChinese.groups) ? rawChinese.groups : [],
-      wordsTarget: (rawChinese.wordsTarget === 1200 || !rawChinese.wordsTarget) ? 3245 : rawChinese.wordsTarget,
-      currentDailyGoal: rawChinese.currentDailyGoal || rawChinese.dailyGoalMinutes || 30
-    };
-    const updatedChinese = updateDynamicDailyGoal(effectiveChinese, effectiveChinese.history || {});
-
-    // Синхронизируем обратно в localStorage при изменении цели/даты или миграции
-    let needsPersist = false;
-    if (parsed.words !== undefined) {
-      delete parsed.words;
-      needsPersist = true;
-    }
-    if (
-      updatedChinese.lastGoalDate !== rawChinese.lastGoalDate ||
-      updatedChinese.currentDailyGoal !== rawChinese.currentDailyGoal ||
-      updatedChinese.maxGoalReached !== rawChinese.maxGoalReached ||
-      rawChinese.wordsTarget === 1200 ||
-      !Array.isArray(rawChinese.groups)
-    ) {
-      needsPersist = true;
-    }
-
-    const { words: _legacyWords, ...cleanParsed } = parsed;
-
-    const initialTasks = Array.isArray(cleanParsed.tasks) ? cleanParsed.tasks : [];
-    const initialHw = Array.isArray(cleanParsed.homework) ? cleanParsed.homework : [];
-    const synced = syncHomeworkAndTasks({ tasks: initialTasks, homework: initialHw }, null);
-    if (synced.tasks.length !== initialTasks.length || synced.homework.length !== initialHw.length) {
-      needsPersist = true;
-    }
+    const { normalized, needsPersist } = normalizeState(parsed, null);
 
     if (needsPersist) {
       try {
-        const toSave = {
-          ...parsed,
-          chinese: updatedChinese,
-          tasks: synced.tasks,
-          homework: synced.homework
-        };
-        delete toSave.words;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-      } catch (e) {}
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      } catch (e) {
+        console.error('Ошибка сохранения мигрированного состояния в localStorage:', e);
+      }
     }
 
-    return {
-      ...DEFAULT_STATE,
-      ...cleanParsed,
-      updatedAt: parsed.updatedAt || new Date().toISOString(),
-      goals: Array.isArray(parsed.goals) ? parsed.goals : DEFAULT_STATE.goals,
-      tasks: synced.tasks,
-      homework: synced.homework,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
-      chinese: updatedChinese,
-      schedule: {
-        ...DEFAULT_STATE.schedule,
-        ...(parsed.schedule && typeof parsed.schedule === 'object' ? parsed.schedule : {}),
-        base,
-        overrides: { ...(parsed.schedule?.overrides && typeof parsed.schedule.overrides === 'object' ? parsed.schedule.overrides : {}) },
-        bells: (Array.isArray(parsed.schedule?.bells) && parsed.schedule.bells.length > 0)
-          ? parsed.schedule.bells
-          : JSON.parse(JSON.stringify(DEFAULT_BELLS_WEEKDAY)),
-        saturdayBells: (Array.isArray(parsed.schedule?.saturdayBells) && parsed.schedule.saturdayBells.length > 0)
-          ? parsed.schedule.saturdayBells
-          : JSON.parse(JSON.stringify(DEFAULT_BELLS_SATURDAY))
-      },
-      weekPlan: {
-        ...DEFAULT_STATE.weekPlan,
-        plannedWeeks: Array.isArray(parsed.weekPlan?.plannedWeeks) ? parsed.weekPlan.plannedWeeks : []
-      }
-    };
+    return normalized;
   } catch (err) {
     console.error('Ошибка чтения состояния из localStorage:', err);
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
@@ -487,7 +490,9 @@ export function setState(patch, options = {}) {
   try {
     const current = getState();
     const nextCandidate = typeof patch === 'function' ? patch(current) : { ...current, ...patch };
-    const synchronized = syncHomeworkAndTasks(nextCandidate, current);
+    const synchronized = options.replace
+      ? normalizeState(nextCandidate, null).normalized
+      : syncHomeworkAndTasks(nextCandidate, current);
     const next = {
       ...synchronized,
       updatedAt: (options.preserveUpdatedAt && synchronized.updatedAt)
@@ -495,6 +500,11 @@ export function setState(patch, options = {}) {
         : new Date().toISOString()
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    if (options.fromRemote) {
+      localStorage.removeItem(SYNC_DIRTY_KEY);
+    } else {
+      localStorage.setItem(SYNC_DIRTY_KEY, '1');
+    }
     listeners.forEach((fn) => {
       try {
         fn(next, options);
@@ -505,6 +515,9 @@ export function setState(patch, options = {}) {
     return next;
   } catch (err) {
     console.error('Ошибка записи состояния в localStorage:', err);
+    if (typeof document !== 'undefined') {
+      showToast('Не удалось сохранить данные (хранилище переполнено или недоступно)', { type: 'error', duration: 5000 });
+    }
     return getState();
   }
 }
@@ -516,6 +529,7 @@ export function resetState() {
       updatedAt: new Date().toISOString()
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+    localStorage.setItem(SYNC_DIRTY_KEY, '1');
     listeners.forEach((fn) => {
       try {
         fn(initial, { isReset: true });
@@ -536,6 +550,6 @@ export function onStateChange(fn) {
 }
 
 // Доступ из глобальной области для отладки в консоли (только чтение, только для localhost)
-if (typeof window !== 'undefined' && location.hostname === 'localhost') {
+if (typeof window !== 'undefined' && typeof location !== 'undefined' && location.hostname === 'localhost') {
   window.__diaryDebug = { getState };
 }

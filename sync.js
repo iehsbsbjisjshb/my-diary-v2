@@ -3,6 +3,11 @@ import { getState, setState } from './storage.js';
 let pushTimeoutId = null;
 let pendingPushState = null;
 let isInitialLoadComplete = false;
+let lastPullSawLocalNewer = false;
+
+export function shouldPushAfterPull() {
+  return lastPullSawLocalNewer;
+}
 
 export function isConfigured() {
   const url = localStorage.getItem('syncUrl');
@@ -73,7 +78,8 @@ export async function pull() {
  * полностью заменяет локальный state данными с сервера,
  * сохраняет их в localStorage и вызывает глобальное обновление UI.
  */
-export async function pullAndMerge() {
+export async function pullAndMerge(options = {}) {
+  lastPullSawLocalNewer = false;
   if (!isConfigured()) return false;
   const endpoint = getSyncEndpoint();
   const secret = getSyncSecret();
@@ -88,30 +94,35 @@ export async function pullAndMerge() {
 
     if (res.status === 200) {
       const remote = await res.json();
-      
+
       // Валидация структуры
       const isValid = remote && typeof remote === 'object' && !Array.isArray(remote) && remote.version === 2;
       const hasDangerous = (obj, depth = 0) => {
         if (depth > 5 || typeof obj !== 'object' || obj === null) return false;
         const dangerousKeys = ['__proto__', 'constructor', 'prototype'];
-        return Object.keys(obj).some(k => dangerousKeys.includes(k) || hasDangerous(obj[k], depth + 1));
+        return Object.keys(obj).some((k) => dangerousKeys.includes(k) || hasDangerous(obj[k], depth + 1));
       };
 
       if (isValid && !hasDangerous(remote)) {
-        // Заменяем локальный state данными с сервера
-        localStorage.setItem('diary-v2', JSON.stringify(remote));
-        const normalized = getState();
-        setState(() => normalized, { preserveUpdatedAt: true, fromRemote: true });
-        localStorage.setItem('syncLastSync', new Date().toISOString());
-
-        // Глобальное обновление UI
-        if (typeof window !== 'undefined' && typeof window.renderCurrentRoute === 'function') {
-          window.renderCurrentRoute();
+        const isDirty = localStorage.getItem('syncDirty') === '1';
+        const hasSyncedBefore = Boolean(localStorage.getItem('syncLastSync'));
+        if (!options.forceRemote && isDirty && hasSyncedBefore) {
+          const localState = getState();
+          const localTime = Date.parse(localState?.updatedAt || 0) || 0;
+          const remoteTime = Date.parse(remote?.updatedAt || 0) || 0;
+          if (localTime > remoteTime) {
+            lastPullSawLocalNewer = true;
+            return false;
+          }
         }
+
+        // Заменяем локальный state нормализованными данными с сервера (без дифф-удаления против старого стейта)
+        setState(() => remote, { replace: true, preserveUpdatedAt: true, fromRemote: true });
+        localStorage.setItem('syncLastSync', new Date().toISOString());
 
         return true;
       } else {
-        console.warn('Sync pullAndMerge: невалидные данные на сервере');
+        console.warn('Sync pullAndMerge: пустой объект или невалидные данные на сервере');
         return false;
       }
     } else {
@@ -144,6 +155,7 @@ async function executePush(state) {
     });
 
     if (res.ok) {
+      localStorage.removeItem('syncDirty');
       localStorage.setItem('syncLastSync', new Date().toISOString());
       return true;
     } else {

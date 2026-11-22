@@ -77,6 +77,14 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+export function cleanup() {
+  activeModalTask = null;
+  if (window._weekKeyHandler) {
+    window.removeEventListener('keydown', window._weekKeyHandler);
+    window._weekKeyHandler = null;
+  }
+}
+
 export function render(container, state) {
   if (window.location.hash.includes('next=1')) {
     currentMondayDate = addDays(getMonday(new Date()), 7);
@@ -219,32 +227,34 @@ function renderTaskCardHtml(task) {
     ? `${escapeHtml(task.time)}${durationText ? ` ${durationText}` : ''}`
     : durationText;
 
+  const safeId = escapeHtml(task.id);
+  const safeDate = escapeHtml(task.date);
   return `
     <div class="task-card ${task.done ? 'task-done' : ''} ${isRepetition ? 'task-card-repetition' : ''}" 
-         data-task-id="${task.id}" 
-         data-task-date="${task.date}"
+         data-task-id="${safeId}" 
+         data-task-date="${safeDate}"
          draggable="true">
       <div class="task-card-top">
-        <div class="task-card-title-wrap task-content-clickable" data-task-id="${task.id}">
-          <label class="task-checkbox-label" title="Отметить выполненной" onclick="event.stopPropagation()">
-            <input type="checkbox" class="task-checkbox" data-task-id="${task.id}" ${task.done ? 'checked' : ''} />
+        <div class="task-card-title-wrap task-content-clickable" data-task-id="${safeId}">
+          <label class="task-checkbox-label" title="Отметить выполненной">
+            <input type="checkbox" class="task-checkbox" data-task-id="${safeId}" ${task.done ? 'checked' : ''} />
           </label>
           <span class="task-title ${task.done ? 'task-title-done' : ''}">
             ${isRepetition ? '<span class="repetition-icon" title="Интервальное повторение"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-inline-icon"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span> ' : ''}${escapeHtml(task.title)}
           </span>
         </div>
-        <button class="btn-task-action" data-delete-task-id="${task.id}" title="Удалить задачу" aria-label="Удалить" type="button">
+        <button class="btn-task-action" data-delete-task-id="${safeId}" title="Удалить задачу" aria-label="Удалить" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
       ${timeLabel ? `
-      <div class="task-time task-content-clickable" data-task-id="${task.id}">
+      <div class="task-time task-content-clickable" data-task-id="${safeId}">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="task-time-icon"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span>${timeLabel}</span>
       </div>` : ''}
 
-      <div class="task-chip-wrap task-content-clickable" data-task-id="${task.id}">
+      <div class="task-chip-wrap task-content-clickable" data-task-id="${safeId}">
         ${
           isRepetition
             ? '<span class="task-chip chip-chinese-repeat">Повторение</span>'
@@ -252,7 +262,7 @@ function renderTaskCardHtml(task) {
         }
       </div>
 
-      ${task.note ? `<div class="task-note task-content-clickable" data-task-id="${task.id}">${escapeHtml(task.note)}</div>` : ''}
+      ${task.note ? `<div class="task-note task-content-clickable" data-task-id="${safeId}">${escapeHtml(task.note)}</div>` : ''}
     </div>
   `;
 }
@@ -267,7 +277,7 @@ function renderTaskModalHtml(fields) {
           <button class="modal-close" id="btn-close-task-modal" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
 
-        <form class="task-modal-form" id="form-task-modal" data-form-mode="${fields.isNew ? 'new' : 'edit'}" data-task-id="${fields.id || ''}">
+        <form class="task-modal-form" id="form-task-modal" data-form-mode="${fields.isNew ? 'new' : 'edit'}" data-task-id="${escapeHtml(fields.id || '')}">
           <div class="form-group">
             <label class="form-label" for="task-title-input">Название задачи *</label>
             <input 
@@ -288,7 +298,7 @@ function renderTaskModalHtml(fields) {
                 type="date" 
                 id="task-date-input"
                 class="form-input form-task-date-input" 
-                value="${fields.date}" 
+                value="${escapeHtml(fields.date)}" 
                 required 
               />
             </div>
@@ -618,6 +628,12 @@ function attachEventListeners(container, state, meta) {
   });
 
   // Чекбокс выполнения задачи
+  container.querySelectorAll('.task-checkbox-label').forEach((lbl) => {
+    lbl.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+  });
+
   container.querySelectorAll('.task-checkbox').forEach((checkbox) => {
     checkbox.addEventListener('change', (e) => {
       e.stopPropagation();
