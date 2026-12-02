@@ -135,6 +135,15 @@ export function render(container, state) {
 
             <div class="sync-actions-row">
               <button type="submit" class="btn btn-accent btn-sm">Сохранить параметры китайского</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-rival-notifications">
+                ${
+                  typeof Notification !== 'undefined' &&
+                  Notification.permission === 'granted' &&
+                  localStorage.getItem('rivalNotifications') !== '0'
+                    ? 'Уведомления: Вкл'
+                    : 'Включить уведомления'
+                }
+              </button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-rival">Сравнять счёт (новый раунд)</button>
             </div>
           </form>
@@ -436,6 +445,44 @@ function attachEventListeners(container, state) {
     });
 
     showToast('Сохранено', { type: 'success' });
+  });
+
+  container.querySelector('#btn-rival-notifications')?.addEventListener('click', async () => {
+    if (typeof Notification === 'undefined') {
+      showToast('Браузер не поддерживает системные уведомления (останутся уведомления внутри приложения)', { type: 'info', duration: 4500 });
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      const isOff = localStorage.getItem('rivalNotifications') === '0';
+      if (isOff) {
+        localStorage.removeItem('rivalNotifications');
+        showToast('Уведомления о сопернике включены', { type: 'success' });
+      } else {
+        localStorage.setItem('rivalNotifications', '0');
+        showToast('Системные уведомления отключены', { type: 'info' });
+      }
+      render(container, getState());
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      showToast('Уведомления заблокированы в настройках браузера', { type: 'error' });
+      return;
+    }
+
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        localStorage.removeItem('rivalNotifications');
+        showToast('Уведомления о сопернике включены!', { type: 'success' });
+      } else {
+        showToast('Разрешение не выдано — уведомления будут только внутри приложения', { type: 'info' });
+      }
+    } catch (err) {
+      showToast('Не удалось запросить разрешение на уведомления', { type: 'error' });
+    }
+    render(container, getState());
   });
 
   container.querySelector('#btn-reset-rival')?.addEventListener('click', () => {

@@ -1,4 +1,4 @@
-import { getState, setState, onStateChange } from './storage.js';
+import { getState, setState, onStateChange, consumeRivalAlerts } from './storage.js';
 import { isConfigured, pullAndMerge, push, pushImmediate, setInitialLoadComplete, shouldPushAfterPull } from './sync.js';
 import { showToast } from './toast.js';
 import * as todayScreen from './ui/today.js';
@@ -224,6 +224,59 @@ if (document.readyState === 'loading') {
   init();
 }
 
+function showSystemRivalNotification(body) {
+  if (typeof Notification === 'undefined') return;
+  if (Notification.permission !== 'granted') return;
+  if (localStorage.getItem('rivalNotifications') === '0') return;
+
+  const opts = {
+    body,
+    icon: './1.svg',
+    tag: 'diary-rival-activity',
+    renotify: true
+  };
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready
+      .then((reg) => {
+        if (reg && typeof reg.showNotification === 'function') {
+          return reg.showNotification('Ежедневник • Дуэль', opts);
+        }
+        new Notification('Ежедневник • Дуэль', opts);
+      })
+      .catch(() => {
+        try {
+          new Notification('Ежедневник • Дуэль', opts);
+        } catch (e) {}
+      });
+  } else {
+    try {
+      new Notification('Ежедневник • Дуэль', opts);
+    } catch (e) {}
+  }
+}
+
+function checkRivalUpdates(rerenderIfToday = true) {
+  const alerts = consumeRivalAlerts();
+  if (!alerts.length) return;
+
+  alerts.forEach((msg) => {
+    showToast(msg, { type: 'info', duration: 6000 });
+    showSystemRivalNotification(msg);
+  });
+
+  if (rerenderIfToday && getRouteKey(window.location.hash) === '#/today') {
+    const isUserTyping =
+      document.activeElement &&
+      (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') &&
+      document.activeElement.type !== 'checkbox' &&
+      document.activeElement.type !== 'radio';
+    if (!isUserTyping) {
+      renderCurrentRoute();
+    }
+  }
+}
+
 function init() {
   const routeKey = getRouteKey(window.location.hash);
   if (!window.location.hash || !routes[routeKey]) {
@@ -233,7 +286,17 @@ function init() {
   }
 
   // Запуск фоновой синхронизации при старте
-  syncOnStart();
+  syncOnStart().finally(() => {
+    checkRivalUpdates(true);
+  });
+
+  // Проверка обновлений соперника при возвращении на вкладку и периодически
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      checkRivalUpdates(true);
+    }
+  });
+  setInterval(() => checkRivalUpdates(true), 120000);
 
   // Регистрация PWA Service Worker
   registerServiceWorker();

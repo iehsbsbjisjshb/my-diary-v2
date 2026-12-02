@@ -252,48 +252,48 @@ function buildRivalDayPlan(seed, dateISO, userWords, userMinutes, rivalWords, ri
   let words = 0;
 
   if (userAhead) {
-    if (r < 0.08) {
+    if (r < 0.12) {
       mood = 'rest';
     } else if (r < 0.30) {
       mood = 'normal';
       minutes = rivalRandInt(seed, `${dateISO}:m`, 25, 40);
       words = rivalRandInt(seed, `${dateISO}:w`, 10, 15);
-    } else if (r < 0.72) {
+    } else if (r < 0.68) {
       mood = 'push';
       minutes = rivalRandInt(seed, `${dateISO}:m`, 45, 65);
-      words = rivalRandInt(seed, `${dateISO}:w`, 16, 22);
+      words = rivalRandInt(seed, `${dateISO}:w`, 16, 23);
     } else {
       mood = 'sprint';
-      minutes = rivalRandInt(seed, `${dateISO}:m`, 65, 90);
-      words = rivalRandInt(seed, `${dateISO}:w`, 22, 30);
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 65, 95);
+      words = rivalRandInt(seed, `${dateISO}:w`, 24, 34);
     }
   } else if (rivalAhead) {
-    if (r < 0.22) {
+    if (r < 0.28) {
       mood = 'rest';
-    } else if (r < 0.78) {
+    } else if (r < 0.76) {
       mood = 'normal';
       minutes = rivalRandInt(seed, `${dateISO}:m`, 20, 35);
       words = rivalRandInt(seed, `${dateISO}:w`, 8, 13);
     } else {
-      mood = 'push';
-      minutes = rivalRandInt(seed, `${dateISO}:m`, 40, 55);
-      words = rivalRandInt(seed, `${dateISO}:w`, 15, 20);
+      mood = 'sprint';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 45, 70);
+      words = rivalRandInt(seed, `${dateISO}:w`, 18, 26);
     }
   } else {
-    if (r < 0.14) {
+    if (r < 0.16) {
       mood = 'rest';
-    } else if (r < 0.62) {
+    } else if (r < 0.58) {
       mood = 'normal';
       minutes = rivalRandInt(seed, `${dateISO}:m`, 25, 40);
       words = rivalRandInt(seed, `${dateISO}:w`, 10, 15);
-    } else if (r < 0.88) {
+    } else if (r < 0.84) {
       mood = 'push';
-      minutes = rivalRandInt(seed, `${dateISO}:m`, 45, 60);
-      words = rivalRandInt(seed, `${dateISO}:w`, 16, 22);
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 45, 65);
+      words = rivalRandInt(seed, `${dateISO}:w`, 16, 23);
     } else {
       mood = 'sprint';
-      minutes = rivalRandInt(seed, `${dateISO}:m`, 60, 80);
-      words = rivalRandInt(seed, `${dateISO}:w`, 20, 28);
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 65, 90);
+      words = rivalRandInt(seed, `${dateISO}:w`, 22, 32);
     }
   }
 
@@ -301,21 +301,36 @@ function buildRivalDayPlan(seed, dateISO, userWords, userMinutes, rivalWords, ri
   const sessions = [];
 
   if (minutes > 0 && minStartHour <= 22) {
-    const twoSessions = rivalRand(seed, `${dateISO}:split`) < 0.5 && minStartHour <= 16;
-    if (twoSessions) {
-      const h1 = Math.max(minStartHour, rivalRandInt(seed, `${dateISO}:h1`, 12, 16));
-      const h2 = Math.max(h1 + 2, rivalRandInt(seed, `${dateISO}:h2`, 19, 22));
-      const m1 = Math.max(5, Math.round((minutes * 0.45) / 5) * 5);
+    const splitRoll = rivalRand(seed, `${dateISO}:split`);
+    if (splitRoll < 0.25 && minStartHour <= 13 && minutes >= 45) {
+      // 3 волны (утро/день + после обеда + неожиданный вечерний рывок)
+      const h1 = Math.max(minStartHour, rivalRandInt(seed, `${dateISO}:h1`, 10, 13));
+      const h2 = Math.max(h1 + 2, rivalRandInt(seed, `${dateISO}:h2`, 15, 18));
+      const h3 = Math.max(h2 + 2, rivalRandInt(seed, `${dateISO}:h3`, 20, 22));
+      const m1 = Math.max(5, Math.round((minutes * 0.25) / 5) * 5);
+      const m2 = Math.max(5, Math.round((minutes * 0.30) / 5) * 5);
+      const m3 = Math.max(5, minutes - m1 - m2);
+      const w1 = Math.max(1, Math.round(words * 0.25));
+      const w2 = Math.max(1, Math.round(words * 0.30));
+      const w3 = Math.max(0, words - w1 - w2);
+      sessions.push({ hour: Math.min(20, h1), minutes: m1, words: w1, applied: false, wave: 1 });
+      sessions.push({ hour: Math.min(21, h2), minutes: m2, words: w2, applied: false, wave: 2 });
+      sessions.push({ hour: Math.min(23, h3), minutes: m3, words: w3, applied: false, wave: 3, surprise: true });
+    } else if (splitRoll < 0.70 && minStartHour <= 16) {
+      // 2 волны: небольшая днём, потом внезапная добавка вечером
+      const h1 = Math.max(minStartHour, rivalRandInt(seed, `${dateISO}:h1`, 11, 15));
+      const h2 = Math.max(h1 + 3, rivalRandInt(seed, `${dateISO}:h2`, 19, 22));
+      const m1 = Math.max(5, Math.round((minutes * 0.35) / 5) * 5);
       const m2 = Math.max(5, minutes - m1);
-      const w1 = Math.max(1, Math.round(words * 0.45));
+      const w1 = Math.max(1, Math.round(words * 0.35));
       const w2 = Math.max(0, words - w1);
-      sessions.push({ hour: Math.min(22, h1), minutes: m1, words: w1, applied: false });
-      sessions.push({ hour: Math.min(23, h2), minutes: m2, words: w2, applied: false });
+      sessions.push({ hour: Math.min(21, h1), minutes: m1, words: w1, applied: false, wave: 1 });
+      sessions.push({ hour: Math.min(23, h2), minutes: m2, words: w2, applied: false, wave: 2, surprise: true });
     } else {
-      const low = Math.max(minStartHour, 14);
-      const high = Math.max(low, 21);
+      const low = Math.max(minStartHour, 13);
+      const high = Math.max(low, 22);
       const h = Math.min(23, rivalRandInt(seed, `${dateISO}:h`, low, high));
-      sessions.push({ hour: h, minutes, words, applied: false });
+      sessions.push({ hour: h, minutes, words, applied: false, wave: 1 });
     }
   }
 
@@ -358,6 +373,7 @@ export function createDefaultRival(chinese, options = {}, now = new Date()) {
     todayMinutes: 0,
     todayWords: 0,
     todayStreakCounted: false,
+    pendingAlerts: [],
     todayPlan
   };
 }
@@ -379,6 +395,7 @@ export function updateChineseRival(chinese, now = new Date()) {
 
   const rival = {
     ...existing,
+    pendingAlerts: Array.isArray(existing.pendingAlerts) ? [...existing.pendingAlerts] : [],
     todayPlan: existing.todayPlan
       ? {
           ...existing.todayPlan,
@@ -448,12 +465,23 @@ export function updateChineseRival(chinese, now = new Date()) {
   }
 
   // 3. Применяем сессии сегодняшнего дня, время которых уже наступило
+  const prevWords = Number(rival.words) || 0;
+  const prevStreak = Number(rival.streak) || 0;
+  let newlyAddedMin = 0;
+  let newlyAddedWords = 0;
+  let hadSurpriseWave = false;
+
   rival.todayPlan.sessions.forEach((s) => {
     if (!s.applied && Number(s.hour) <= currentHour) {
-      rival.totalMinutes += Number(s.minutes) || 0;
-      rival.words += Number(s.words) || 0;
-      rival.todayMinutes = (Number(rival.todayMinutes) || 0) + (Number(s.minutes) || 0);
-      rival.todayWords = (Number(rival.todayWords) || 0) + (Number(s.words) || 0);
+      const addM = Number(s.minutes) || 0;
+      const addW = Number(s.words) || 0;
+      rival.totalMinutes += addM;
+      rival.words += addW;
+      rival.todayMinutes = (Number(rival.todayMinutes) || 0) + addM;
+      rival.todayWords = (Number(rival.todayWords) || 0) + addW;
+      newlyAddedMin += addM;
+      newlyAddedWords += addW;
+      if (s.surprise) hadSurpriseWave = true;
       s.applied = true;
       if (rival.todayMinutes > 0 && !rival.todayStreakCounted) {
         rival.streak = (rival.streak || 0) + 1;
@@ -463,12 +491,62 @@ export function updateChineseRival(chinese, now = new Date()) {
     }
   });
 
+  if (newlyAddedMin > 0 || newlyAddedWords > 0) {
+    const rName = rival.name || 'Линь';
+    const parts = [];
+    if (newlyAddedWords > 0) parts.push(`+${newlyAddedWords} сл.`);
+    if (newlyAddedMin > 0) parts.push(`+${newlyAddedMin} мин`);
+    const gainText = parts.join(', ');
+
+    let alertText = '';
+    if (prevWords <= userWords && rival.words > userWords) {
+      alertText = `${rName} обогнал тебя! (${gainText}, всего ${rival.words} сл.)`;
+    } else if (hadSurpriseWave) {
+      alertText = `Сюрприз: ${rName} снова сел за китайский (${gainText})`;
+    } else if (prevStreak === 0 && rival.streak === 1) {
+      alertText = `${rName} вернулся к учёбе (${gainText})`;
+    } else if (rival.words < userWords && userWords - rival.words <= 10) {
+      alertText = `${rName} догоняет (${gainText}) — до тебя всего ${userWords - rival.words} сл.!`;
+    } else {
+      alertText = `${rName} позанимался китайским (${gainText})`;
+    }
+
+    rival.pendingAlerts.push(alertText);
+    if (rival.pendingAlerts.length > 3) {
+      rival.pendingAlerts = rival.pendingAlerts.slice(-3);
+    }
+  }
+
   if (rival.lastSimulatedDate !== todayISO) {
     rival.lastSimulatedDate = todayISO;
     changed = true;
   }
 
   return { rival, changed };
+}
+
+export function consumeRivalAlerts() {
+  try {
+    const state = getState();
+    const alerts = state?.chinese?.rival?.pendingAlerts;
+    if (!Array.isArray(alerts) || alerts.length === 0) return [];
+
+    const next = {
+      ...state,
+      chinese: {
+        ...state.chinese,
+        rival: {
+          ...state.chinese.rival,
+          pendingAlerts: []
+        }
+      }
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    return alerts;
+  } catch (err) {
+    console.warn('consumeRivalAlerts error:', err);
+    return [];
+  }
 }
 
 export function triggerRivalReaction(chinese, now = new Date()) {
@@ -494,16 +572,17 @@ export function triggerRivalReaction(chinese, now = new Date()) {
     sessions: [...rival.todayPlan.sessions]
   };
 
-  if (r < 0.45) {
-    const delayHours = r < 0.22 ? 2 : 1;
+  if (r < 0.48) {
+    const delayHours = r < 0.24 ? 2 : 1;
     const targetHour = Math.min(23, currentHour + delayHours);
-    const extraMin = Math.round(rivalRandInt(rival.seed, `${todayISO}:rm`, 15, 25) / 5) * 5;
-    const extraWords = rivalRandInt(rival.seed, `${todayISO}:rw`, 6, 12);
+    const extraMin = Math.round(rivalRandInt(rival.seed, `${todayISO}:rm`, 15, 30) / 5) * 5;
+    const extraWords = rivalRandInt(rival.seed, `${todayISO}:rw`, 7, 14);
     updatedPlan.sessions.push({
       hour: targetHour,
       minutes: extraMin,
       words: extraWords,
-      applied: false
+      applied: false,
+      surprise: true
     });
   }
 
