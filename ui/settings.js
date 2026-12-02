@@ -1,4 +1,4 @@
-import { getState, setState, resetState } from '../storage.js';
+import { getState, setState, resetState, createDefaultRival } from '../storage.js';
 import { isConfigured, pullAndMerge, pushImmediate, setInitialLoadComplete, shouldPushAfterPull } from '../sync.js';
 import { showToast } from '../toast.js';
 import { setupDatePicker } from './datepicker.js';
@@ -128,7 +128,20 @@ export function render(container, state) {
               <input type="number" class="form-input settings-input" id="setting-words-learned" min="0" max="10000" step="5" value="${chinese.wordsLearned ?? 0}" required />
             </div>
 
-            <button type="submit" class="btn btn-accent btn-sm" style="align-self: flex-start;">Сохранить параметры китайского</button>
+            <div class="settings-row">
+              <label class="settings-label" for="setting-rival-name">Имя соперника по дуэли:</label>
+              <input type="text" class="form-input" id="setting-rival-name" maxlength="32" placeholder="Линь" value="${escapeHtml(chinese.rival?.name || 'Линь')}" />
+            </div>
+
+            <label class="settings-checkbox-row">
+              <input type="checkbox" id="setting-rival-enabled" ${chinese.rival?.enabled !== false ? 'checked' : ''} />
+              <span>Показывать дуэль с соперником на экране «Распорядок»</span>
+            </label>
+
+            <div class="sync-actions-row">
+              <button type="submit" class="btn btn-accent btn-sm">Сохранить параметры китайского</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-rival">Сравнять счёт (новый раунд)</button>
+            </div>
           </form>
         </div>
       </section>
@@ -408,20 +421,44 @@ function attachEventListeners(container, state) {
     const dailyGoalMinutes = parseInt(container.querySelector('#setting-daily-minutes').value, 10);
     const wordsTarget = parseInt(container.querySelector('#setting-words-target').value, 10);
     const wordsLearned = parseInt(container.querySelector('#setting-words-learned').value, 10);
+    const rivalName = (container.querySelector('#setting-rival-name')?.value || '').trim() || 'Линь';
+    const rivalEnabled = Boolean(container.querySelector('#setting-rival-enabled')?.checked);
 
-    setState((prev) => ({
-      ...prev,
-      chinese: {
-        ...(prev.chinese || {}),
+    setState((prev) => {
+      const prevChinese = prev.chinese || {};
+      const nextChinese = {
+        ...prevChinese,
         dailyGoalMinutes: isNaN(dailyGoalMinutes) ? 30 : Math.min(180, Math.max(15, dailyGoalMinutes)),
         currentDailyGoal: isNaN(dailyGoalMinutes) ? 30 : Math.min(180, Math.max(15, dailyGoalMinutes)),
         maxGoalReached: !isNaN(dailyGoalMinutes) && dailyGoalMinutes >= 180,
         wordsTarget: isNaN(wordsTarget) ? 3245 : wordsTarget,
         wordsLearned: isNaN(wordsLearned) ? 0 : wordsLearned
-      }
-    }));
+      };
+      nextChinese.rival = prevChinese.rival
+        ? { ...prevChinese.rival, name: rivalName, enabled: rivalEnabled }
+        : createDefaultRival(nextChinese, { name: rivalName, enabled: rivalEnabled });
+
+      return {
+        ...prev,
+        chinese: nextChinese
+      };
+    });
 
     showToast('Сохранено', { type: 'success' });
+  });
+
+  container.querySelector('#btn-reset-rival')?.addEventListener('click', () => {
+    if (!confirm('Начать новый раунд дуэли с равного счёта (слова и часы соперника станут равны вашим)?')) return;
+    const rivalName = (container.querySelector('#setting-rival-name')?.value || '').trim() || 'Линь';
+    const rivalEnabled = Boolean(container.querySelector('#setting-rival-enabled')?.checked);
+    setState((prev) => ({
+      ...prev,
+      chinese: {
+        ...(prev.chinese || {}),
+        rival: createDefaultRival(prev.chinese || {}, { name: rivalName, enabled: rivalEnabled })
+      }
+    }));
+    showToast('Новый раунд начат! Счёт равный', { type: 'success' });
   });
 
   // 3. СИНХРОНИЗАЦИЯ

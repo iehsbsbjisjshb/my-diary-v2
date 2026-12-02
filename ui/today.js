@@ -1,4 +1,4 @@
-import { getState, setState, parseTaskHomeworkTitle } from '../storage.js';
+import { getState, setState, parseTaskHomeworkTitle, triggerRivalReaction } from '../storage.js';
 import { showToast } from '../toast.js';
 import { setupDatePicker } from './datepicker.js';
 
@@ -191,6 +191,114 @@ export function render(container, state) {
   const effectiveTotalMinutes = Math.max(Number(chinese.totalMinutes) || 0, historyMinutesSum);
   const totalHours = (effectiveTotalMinutes / 60).toFixed(1).replace('.0', '');
 
+  // Требуемый темп по словам до дедлайна цели по китайскому
+  const chineseGoalWithDeadline =
+    goals.find((g) => g?.deadline && /hsk|китай/i.test(g.title || '')) ||
+    goals.find((g) => g?.deadline);
+  let wordsPaceHint = '';
+  if (chineseGoalWithDeadline && wordsTarget > wordsLearned) {
+    const parts = chineseGoalWithDeadline.deadline.split('-').map(Number);
+    const refParts = todayISO.split('-').map(Number);
+    if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+      const diffDays = Math.round(
+        (Date.UTC(parts[0], parts[1] - 1, parts[2]) - Date.UTC(refParts[0], refParts[1] - 1, refParts[2])) / 86400000
+      );
+      if (diffDays > 0) {
+        const perDay = ((wordsTarget - wordsLearned) / diffDays).toFixed(1).replace('.0', '');
+        wordsPaceHint = `нужно ~${perDay}/день`;
+      }
+    }
+  }
+
+  // Данные дуэли с виртуальным соперником
+  const rival = chinese.rival && chinese.rival.enabled !== false ? chinese.rival : null;
+  let rivalHtml = '';
+  if (rival) {
+    const rivalName = escapeHtml(rival.name || 'Линь');
+    const rivalWords = Number(rival.words) || 0;
+    const rivalMinutes = Number(rival.totalMinutes) || 0;
+    const rivalHours = (rivalMinutes / 60).toFixed(1).replace('.0', '');
+    const rivalStreak = Number(rival.streak) || 0;
+
+    const wordDiff = wordsLearned - rivalWords;
+    const minDiff = effectiveTotalMinutes - rivalMinutes;
+    const hoursDiffNum = (minDiff / 60).toFixed(1).replace('.0', '');
+
+    let statusText = 'Идёте вровень';
+    let statusClass = 'rival-status-tie';
+    if (wordDiff > 0 || (wordDiff === 0 && minDiff > 10)) {
+      statusText = wordDiff > 0 ? `Ты впереди (+${wordDiff})` : `Ты впереди (+${hoursDiffNum} ч)`;
+      statusClass = 'rival-status-lead';
+    } else if (wordDiff < 0 || (wordDiff === 0 && minDiff < -10)) {
+      statusText = wordDiff < 0 ? `Отстаёшь (${wordDiff})` : `Отстаёшь (${hoursDiffNum} ч)`;
+      statusClass = 'rival-status-behind';
+    }
+
+    const maxWords = Math.max(wordsLearned, rivalWords, 1);
+    const youWordsPct = Math.round((wordsLearned / maxWords) * 100);
+    const rivalWordsPct = Math.round((rivalWords / maxWords) * 100);
+
+    const maxMins = Math.max(effectiveTotalMinutes, rivalMinutes, 1);
+    const youMinsPct = Math.round((effectiveTotalMinutes / maxMins) * 100);
+    const rivalMinsPct = Math.round((rivalMinutes / maxMins) * 100);
+
+    const rTodayMin = Number(rival.todayMinutes) || 0;
+    const rTodayWords = Number(rival.todayWords) || 0;
+    const rivalTodayText =
+      rTodayMin > 0 || rTodayWords > 0
+        ? `Сегодня ${rivalName}: <strong>+${rTodayMin} мин</strong>${rTodayWords > 0 ? `, <strong>+${rTodayWords} ${getPluralWords(rTodayWords)}</strong>` : ''}`
+        : `Сегодня ${rivalName}: пока тихо…`;
+
+    rivalHtml = `
+      <div class="rival-duel-box">
+        <div class="rival-header">
+          <div class="rival-title-group">
+            <span class="rival-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg>
+            </span>
+            <span class="rival-title">Дуэль: Ты vs ${rivalName}</span>
+            <span class="rival-streak-pill" title="Серия соперника">${rivalStreak} дн.</span>
+          </div>
+          <span class="rival-status-badge ${statusClass}">${statusText}</span>
+        </div>
+
+        <div class="rival-metrics">
+          <div class="rival-metric">
+            <div class="rival-metric-labels">
+              <span>Слова</span>
+              <span class="rival-metric-values">
+                <span class="rival-val-you">Ты: <strong>${wordsLearned}</strong></span>
+                <span class="rival-val-sep">·</span>
+                <span class="rival-val-opp">${rivalName}: <strong>${rivalWords}</strong></span>
+              </span>
+            </div>
+            <div class="rival-dual-bars">
+              <div class="rival-bar-track"><div class="rival-bar-fill rival-bar-you" style="width: ${youWordsPct}%"></div></div>
+              <div class="rival-bar-track"><div class="rival-bar-fill rival-bar-opp" style="width: ${rivalWordsPct}%"></div></div>
+            </div>
+          </div>
+
+          <div class="rival-metric">
+            <div class="rival-metric-labels">
+              <span>Время</span>
+              <span class="rival-metric-values">
+                <span class="rival-val-you">Ты: <strong>${totalHours} ч</strong></span>
+                <span class="rival-val-sep">·</span>
+                <span class="rival-val-opp">${rivalName}: <strong>${rivalHours} ч</strong></span>
+              </span>
+            </div>
+            <div class="rival-dual-bars">
+              <div class="rival-bar-track"><div class="rival-bar-fill rival-bar-you" style="width: ${youMinsPct}%"></div></div>
+              <div class="rival-bar-track"><div class="rival-bar-fill rival-bar-opp" style="width: ${rivalMinsPct}%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rival-today-line">${rivalTodayText}</div>
+      </div>
+    `;
+  }
+
   // 2. Просроченные задачи и домашка (дедупликация связанных сущностей)
   const overdueTasks = (state.tasks || []).filter((t) => t && t.date && t.date < todayISO && !t.done);
   const linkedOverdueHwIds = new Set(overdueTasks.map((t) => t.homeworkId).filter(Boolean));
@@ -315,6 +423,7 @@ export function render(container, state) {
             <div class="words-block">
               <div class="words-info">
                 <span>Слов: <strong>${wordsLearned} / ${wordsTarget}</strong> (${wordsPercent}%)</span>
+                ${wordsPaceHint ? `<span class="words-pace-hint">${wordsPaceHint}</span>` : ''}
               </div>
               <div class="progress-bar-track track-words">
                 <div class="progress-bar-fill fill-words" style="width: ${wordsPercent}%"></div>
@@ -332,6 +441,8 @@ export function render(container, state) {
             `
               : ''
           }
+
+          ${rivalHtml}
         </div>
       </section>
 
@@ -1157,17 +1268,20 @@ function attachEventListeners(container, state, meta) {
         updatedTasks = [...updatedTasks, ...newRepetitionTasks];
       }
 
+      const nextChinese = {
+        ...chinese,
+        groups: existingGroups,
+        totalMinutes: (chinese.totalMinutes || 0) + minutes,
+        wordsLearned: (chinese.wordsLearned || 0) + wordsCount,
+        streak: newStreak,
+        lastStudyDate: minutes > 0 ? todayISO : chinese.lastStudyDate,
+        history
+      };
+      nextChinese.rival = triggerRivalReaction(nextChinese);
+
       return {
         ...prev,
-        chinese: {
-          ...chinese,
-          groups: existingGroups,
-          totalMinutes: (chinese.totalMinutes || 0) + minutes,
-          wordsLearned: (chinese.wordsLearned || 0) + wordsCount,
-          streak: newStreak,
-          lastStudyDate: minutes > 0 ? todayISO : chinese.lastStudyDate,
-          history
-        },
+        chinese: nextChinese,
         tasks: updatedTasks
       };
     });

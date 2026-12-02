@@ -64,8 +64,11 @@ export function renderCurrentRoute() {
 
   const container = getAppContainer();
   if (container && typeof screen.render === 'function') {
+    const isSameRoute = routeKey === lastRenderedRouteKey;
+    const prevScrollY = isSameRoute ? window.scrollY : 0;
+
     // Очистка обработчиков и открытых модалок предыдущего экрана при смене вкладки
-    if (routeKey !== lastRenderedRouteKey) {
+    if (!isSameRoute) {
       const prevScreen = lastRenderedRouteKey ? routes[lastRenderedRouteKey] : null;
       if (typeof prevScreen?.cleanup === 'function') {
         prevScreen.cleanup();
@@ -81,6 +84,9 @@ export function renderCurrentRoute() {
 
     try {
       screen.render(container, getState());
+      if (isSameRoute && prevScrollY > 0) {
+        window.scrollTo(0, prevScrollY);
+      }
     } catch (err) {
       console.error(`Ошибка при отображении раздела ${routeKey}:`, err);
       container.innerHTML = `

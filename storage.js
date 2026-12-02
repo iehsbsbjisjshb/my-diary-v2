@@ -104,7 +104,8 @@ export const DEFAULT_STATE = {
     streak: 0,
     lastStudyDate: null,
     history: {},
-    groups: []
+    groups: [],
+    rival: null
   },
   schedule: {
     base: JSON.parse(JSON.stringify(SCHEDULE_10R_DEFAULT)),
@@ -203,6 +204,311 @@ export function updateDynamicDailyGoal(chinese, history = {}) {
     dailyGoalMinutes: currentGoal,
     lastGoalDate: todayISO,
     maxGoalReached
+  };
+}
+
+function rivalRand(seed, keyStr) {
+  let h = 2166136261 ^ (Number(seed) || 1);
+  const str = String(keyStr || '');
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+function rivalRandInt(seed, keyStr, min, max) {
+  const r = rivalRand(seed, keyStr);
+  return min + Math.floor(r * (max - min + 1));
+}
+
+function getLocalDateISO(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseLocalISO(str) {
+  const [y, m, d] = String(str).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function getEffectiveUserMinutes(chinese) {
+  const histSum = Object.values(chinese?.history || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  return Math.max(Number(chinese?.totalMinutes) || 0, histSum);
+}
+
+function buildRivalDayPlan(seed, dateISO, userWords, userMinutes, rivalWords, rivalMinutes, minStartHour = 0) {
+  const wordGap = userWords - rivalWords;
+  const minGap = userMinutes - rivalMinutes;
+  const userAhead = wordGap > 8 || minGap > 25;
+  const rivalAhead = wordGap < -15 && minGap < -40;
+
+  const r = rivalRand(seed, `${dateISO}:mood`);
+  let mood = 'normal';
+  let minutes = 0;
+  let words = 0;
+
+  if (userAhead) {
+    if (r < 0.08) {
+      mood = 'rest';
+    } else if (r < 0.30) {
+      mood = 'normal';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 25, 40);
+      words = rivalRandInt(seed, `${dateISO}:w`, 10, 15);
+    } else if (r < 0.72) {
+      mood = 'push';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 45, 65);
+      words = rivalRandInt(seed, `${dateISO}:w`, 16, 22);
+    } else {
+      mood = 'sprint';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 65, 90);
+      words = rivalRandInt(seed, `${dateISO}:w`, 22, 30);
+    }
+  } else if (rivalAhead) {
+    if (r < 0.22) {
+      mood = 'rest';
+    } else if (r < 0.78) {
+      mood = 'normal';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 20, 35);
+      words = rivalRandInt(seed, `${dateISO}:w`, 8, 13);
+    } else {
+      mood = 'push';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 40, 55);
+      words = rivalRandInt(seed, `${dateISO}:w`, 15, 20);
+    }
+  } else {
+    if (r < 0.14) {
+      mood = 'rest';
+    } else if (r < 0.62) {
+      mood = 'normal';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 25, 40);
+      words = rivalRandInt(seed, `${dateISO}:w`, 10, 15);
+    } else if (r < 0.88) {
+      mood = 'push';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 45, 60);
+      words = rivalRandInt(seed, `${dateISO}:w`, 16, 22);
+    } else {
+      mood = 'sprint';
+      minutes = rivalRandInt(seed, `${dateISO}:m`, 60, 80);
+      words = rivalRandInt(seed, `${dateISO}:w`, 20, 28);
+    }
+  }
+
+  minutes = Math.round(minutes / 5) * 5;
+  const sessions = [];
+
+  if (minutes > 0 && minStartHour <= 22) {
+    const twoSessions = rivalRand(seed, `${dateISO}:split`) < 0.5 && minStartHour <= 16;
+    if (twoSessions) {
+      const h1 = Math.max(minStartHour, rivalRandInt(seed, `${dateISO}:h1`, 12, 16));
+      const h2 = Math.max(h1 + 2, rivalRandInt(seed, `${dateISO}:h2`, 19, 22));
+      const m1 = Math.max(5, Math.round((minutes * 0.45) / 5) * 5);
+      const m2 = Math.max(5, minutes - m1);
+      const w1 = Math.max(1, Math.round(words * 0.45));
+      const w2 = Math.max(0, words - w1);
+      sessions.push({ hour: Math.min(22, h1), minutes: m1, words: w1, applied: false });
+      sessions.push({ hour: Math.min(23, h2), minutes: m2, words: w2, applied: false });
+    } else {
+      const low = Math.max(minStartHour, 14);
+      const high = Math.max(low, 21);
+      const h = Math.min(23, rivalRandInt(seed, `${dateISO}:h`, low, high));
+      sessions.push({ hour: h, minutes, words, applied: false });
+    }
+  }
+
+  return {
+    date: dateISO,
+    mood,
+    sessions,
+    reacted: false
+  };
+}
+
+export function createDefaultRival(chinese, options = {}, now = new Date()) {
+  const todayISO = getLocalDateISO(now);
+  const currentHour = now.getHours();
+  const userWords = Number(chinese?.wordsLearned) || 0;
+  const userMinutes = getEffectiveUserMinutes(chinese);
+  const seed = Math.floor(Math.random() * 900000000) + 100000000;
+  const name = (options.name || chinese?.rival?.name || 'Линь').trim() || 'Линь';
+  const enabled = options.enabled !== undefined ? Boolean(options.enabled) : true;
+
+  const todayPlan = buildRivalDayPlan(
+    seed,
+    todayISO,
+    userWords,
+    userMinutes,
+    userWords,
+    userMinutes,
+    currentHour + 1
+  );
+
+  return {
+    enabled,
+    name,
+    seed,
+    startDate: todayISO,
+    words: userWords,
+    totalMinutes: userMinutes,
+    streak: Number(chinese?.streak) || 0,
+    lastSimulatedDate: todayISO,
+    todayMinutes: 0,
+    todayWords: 0,
+    todayStreakCounted: false,
+    todayPlan
+  };
+}
+
+export function updateChineseRival(chinese, now = new Date()) {
+  const existing = chinese?.rival;
+  if (existing && existing.enabled === false) {
+    return { rival: existing, changed: false };
+  }
+
+  if (!existing || typeof existing !== 'object' || !existing.startDate || !existing.seed) {
+    return { rival: createDefaultRival(chinese, {}, now), changed: true };
+  }
+
+  const todayISO = getLocalDateISO(now);
+  const currentHour = now.getHours();
+  const userWords = Number(chinese?.wordsLearned) || 0;
+  const userMinutes = getEffectiveUserMinutes(chinese);
+
+  const rival = {
+    ...existing,
+    todayPlan: existing.todayPlan
+      ? {
+          ...existing.todayPlan,
+          sessions: Array.isArray(existing.todayPlan.sessions)
+            ? existing.todayPlan.sessions.map((s) => ({ ...s }))
+            : []
+        }
+      : null
+  };
+
+  let changed = false;
+
+  // 1. Завершаем вчерашний (или более старый) незакрытый todayPlan
+  if (rival.todayPlan && rival.todayPlan.date && rival.todayPlan.date < todayISO) {
+    let dayMinutes = Number(rival.todayMinutes) || 0;
+    rival.todayPlan.sessions.forEach((s) => {
+      if (!s.applied) {
+        rival.totalMinutes += Number(s.minutes) || 0;
+        rival.words += Number(s.words) || 0;
+        dayMinutes += Number(s.minutes) || 0;
+        s.applied = true;
+      }
+    });
+    if (dayMinutes > 0) {
+      if (!rival.todayStreakCounted) {
+        rival.streak = (rival.streak || 0) + 1;
+      }
+    } else {
+      rival.streak = 0;
+    }
+
+    // Симулируем промежуточные пропущенные дни (между rival.todayPlan.date и todayISO)
+    const cur = parseLocalISO(rival.todayPlan.date);
+    cur.setDate(cur.getDate() + 1);
+    const target = parseLocalISO(todayISO);
+    let safety = 0;
+    while (cur < target && safety < 60) {
+      const dISO = getLocalDateISO(cur);
+      const dayPlan = buildRivalDayPlan(rival.seed, dISO, userWords, userMinutes, rival.words, rival.totalMinutes, 0);
+      let simMin = 0;
+      dayPlan.sessions.forEach((s) => {
+        rival.totalMinutes += s.minutes;
+        rival.words += s.words;
+        simMin += s.minutes;
+      });
+      if (simMin > 0) rival.streak = (rival.streak || 0) + 1;
+      else rival.streak = 0;
+
+      cur.setDate(cur.getDate() + 1);
+      safety++;
+    }
+
+    rival.todayPlan = null;
+    rival.todayMinutes = 0;
+    rival.todayWords = 0;
+    rival.todayStreakCounted = false;
+    changed = true;
+  }
+
+  // 2. Создаём план на сегодня, если его ещё нет
+  if (!rival.todayPlan || rival.todayPlan.date !== todayISO) {
+    rival.todayPlan = buildRivalDayPlan(rival.seed, todayISO, userWords, userMinutes, rival.words, rival.totalMinutes, 0);
+    rival.todayMinutes = 0;
+    rival.todayWords = 0;
+    rival.todayStreakCounted = false;
+    changed = true;
+  }
+
+  // 3. Применяем сессии сегодняшнего дня, время которых уже наступило
+  rival.todayPlan.sessions.forEach((s) => {
+    if (!s.applied && Number(s.hour) <= currentHour) {
+      rival.totalMinutes += Number(s.minutes) || 0;
+      rival.words += Number(s.words) || 0;
+      rival.todayMinutes = (Number(rival.todayMinutes) || 0) + (Number(s.minutes) || 0);
+      rival.todayWords = (Number(rival.todayWords) || 0) + (Number(s.words) || 0);
+      s.applied = true;
+      if (rival.todayMinutes > 0 && !rival.todayStreakCounted) {
+        rival.streak = (rival.streak || 0) + 1;
+        rival.todayStreakCounted = true;
+      }
+      changed = true;
+    }
+  });
+
+  if (rival.lastSimulatedDate !== todayISO) {
+    rival.lastSimulatedDate = todayISO;
+    changed = true;
+  }
+
+  return { rival, changed };
+}
+
+export function triggerRivalReaction(chinese, now = new Date()) {
+  const { rival } = updateChineseRival(chinese, now);
+  if (!rival || rival.enabled === false || !rival.todayPlan || rival.todayPlan.reacted) {
+    return rival;
+  }
+
+  const todayISO = getLocalDateISO(now);
+  const currentHour = now.getHours();
+  const userWords = Number(chinese?.wordsLearned) || 0;
+  const userMinutes = getEffectiveUserMinutes(chinese);
+
+  const userPressuring = userWords >= rival.words - 10 || userMinutes >= rival.totalMinutes - 20;
+  if (!userPressuring || currentHour >= 23) {
+    return rival;
+  }
+
+  const r = rivalRand(rival.seed, `${todayISO}:react:${Math.floor(userWords / 5)}`);
+  const updatedPlan = {
+    ...rival.todayPlan,
+    reacted: true,
+    sessions: [...rival.todayPlan.sessions]
+  };
+
+  if (r < 0.45) {
+    const delayHours = r < 0.22 ? 2 : 1;
+    const targetHour = Math.min(23, currentHour + delayHours);
+    const extraMin = Math.round(rivalRandInt(rival.seed, `${todayISO}:rm`, 15, 25) / 5) * 5;
+    const extraWords = rivalRandInt(rival.seed, `${todayISO}:rw`, 6, 12);
+    updatedPlan.sessions.push({
+      hour: targetHour,
+      minutes: extraMin,
+      words: extraWords,
+      applied: false
+    });
+  }
+
+  return {
+    ...rival,
+    todayPlan: updatedPlan
   };
 }
 
@@ -400,7 +706,12 @@ function normalizeState(parsed, prevStateForSync = null) {
     wordsTarget: (rawChinese.wordsTarget === 1200 || !rawChinese.wordsTarget) ? 3245 : rawChinese.wordsTarget,
     currentDailyGoal: rawChinese.currentDailyGoal || rawChinese.dailyGoalMinutes || 30
   };
-  const updatedChinese = updateDynamicDailyGoal(effectiveChinese, effectiveChinese.history || {});
+  const updatedChineseGoal = updateDynamicDailyGoal(effectiveChinese, effectiveChinese.history || {});
+  const { rival: updatedRival, changed: rivalChanged } = updateChineseRival(updatedChineseGoal);
+  const updatedChinese = {
+    ...updatedChineseGoal,
+    rival: updatedRival
+  };
 
   const { words: _legacyWords, ...cleanParsed } = parsed;
 
@@ -410,6 +721,7 @@ function normalizeState(parsed, prevStateForSync = null) {
 
   const needsPersist =
     parsed.words !== undefined ||
+    rivalChanged ||
     updatedChinese.lastGoalDate !== rawChinese.lastGoalDate ||
     updatedChinese.currentDailyGoal !== rawChinese.currentDailyGoal ||
     updatedChinese.maxGoalReached !== rawChinese.maxGoalReached ||
