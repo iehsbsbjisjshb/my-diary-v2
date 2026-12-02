@@ -4845,3 +4845,383 @@ span.flatpickr-weekday {
   color: #374151;
   cursor: pointer;
 }
+
+/* ==========================================================================
+   СЛОВАРЬ КИТАЙСКОГО (ТАБЛИЦА И РЕЖИМ ПОВТОРЕНИЯ)
+   ========================================================================== */
+.dictionary-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.dict-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.dict-header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0;
+  color: #111827;
+}
+
+.dict-subtitle {
+  font-size: 0.82rem;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+.dict-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.dict-search-box {
+  width: 100%;
+}
+
+.dict-filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.dict-type-pills {
+  display: inline-flex;
+  background-color: #f3f4f6;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+}
+
+.dict-pill {
+  border: none;
+  background: transparent;
+  color: #4b5563;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dict-pill.active {
+  background-color: #ffffff;
+  color: #111827;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.dict-group-select {
+  width: auto;
+  min-width: 150px;
+  padding: 6px 10px;
+  font-size: 0.84rem;
+}
+
+.dict-study-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0.8rem;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.dict-study-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #4b5563;
+  margin-right: 2px;
+}
+
+.dict-toggle-btn {
+  border: 1px solid #d1d5db;
+  background-color: #f9fafb;
+  color: #374151;
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dict-toggle-btn.active {
+  background-color: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.dict-study-hint {
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-left: auto;
+}
+
+.dict-table-card {
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.dict-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.dict-table th {
+  text-align: left;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #4b5563;
+  background-color: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+
+.dict-table td {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: middle;
+  color: #111827;
+}
+
+.dict-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.dict-table tbody tr:hover td {
+  background-color: #f9fafb;
+}
+
+.dict-hanzi-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dict-hanzi-text {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #111827;
+}
+
+.dict-row-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dict-type-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.dict-type-radical {
+  background-color: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.dict-group-badge {
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #f3f4f6;
+  color: #4b5563;
+}
+
+.dict-pinyin-text {
+  color: #2563eb;
+  font-weight: 500;
+}
+
+.dict-intext-text {
+  color: #4b5563;
+  font-size: 0.86rem;
+}
+
+/* Закрытый столбец (как линейкой в тетради) */
+.dict-cell-masked {
+  display: inline-block;
+  min-width: 48px;
+  background-color: #e5e7eb;
+  color: transparent !important;
+  border-radius: 5px;
+  padding: 1px 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dict-cell-masked:hover {
+  background-color: #d1d5db;
+}
+
+.dict-cell-masked.is-revealed {
+  background-color: #eff6ff;
+  color: inherit !important;
+}
+
+.dict-td-pinyin .dict-cell-masked.is-revealed {
+  color: #2563eb !important;
+}
+
+.dict-th-actions,
+.dict-td-actions {
+  width: 72px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dict-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-dict-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #6b7280;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-dict-action:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+.btn-dict-delete:hover {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.dict-empty {
+  text-align: center;
+  padding: 2rem 1rem;
+  background-color: #ffffff;
+  border: 1px dashed #d1d5db;
+  border-radius: 8px;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.dict-hanzi-input {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.dict-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Адаптив таблицы словаря и 6 вкладок навигации на узких экранах */
+@media (max-width: 640px) {
+  .dict-table-card {
+    background: transparent;
+    border: none;
+    overflow: visible;
+  }
+
+  .dict-table,
+  .dict-table tbody,
+  .dict-table tr,
+  .dict-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .dict-table thead {
+    display: none;
+  }
+
+  .dict-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .dict-table tr.dict-row {
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.7rem 0.8rem;
+    position: relative;
+  }
+
+  .dict-table td {
+    border: none;
+    padding: 0.2rem 0;
+  }
+
+  .dict-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #9ca3af;
+    margin-right: 4px;
+  }
+
+  .dict-table td.dict-td-hanzi::before {
+    display: none;
+  }
+
+  .dict-td-hanzi {
+    padding-right: 68px !important;
+    margin-bottom: 0.25rem;
+  }
+
+  .dict-td-actions {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.55rem;
+    width: auto;
+    padding: 0 !important;
+  }
+
+  .dict-study-hint {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-sidebar .nav-link {
+    min-width: 0;
+    padding: 4px 2px;
+  }
+
+  .app-sidebar .nav-label {
+    font-size: 0.64rem;
+    white-space: nowrap;
+  }
+}

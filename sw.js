@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diary-v2-v51';
+const CACHE_NAME = 'diary-v2-v52';
 
 const STATIC_ASSETS = [
   './',
@@ -13,6 +13,7 @@ const STATIC_ASSETS = [
   './ui/today.js',
   './ui/week.js',
   './ui/school.js',
+  './ui/dictionary.js',
   './ui/notes.js',
   './ui/settings.js',
   './ui/datepicker.js',

@@ -4,6 +4,7 @@ import { showToast } from './toast.js';
 import * as todayScreen from './ui/today.js';
 import * as weekScreen from './ui/week.js';
 import * as schoolScreen from './ui/school.js';
+import * as dictionaryScreen from './ui/dictionary.js';
 import * as notesScreen from './ui/notes.js';
 import * as settingsScreen from './ui/settings.js';
 
@@ -11,6 +12,7 @@ const routes = {
   '#/today': todayScreen,
   '#/week': weekScreen,
   '#/school': schoolScreen,
+  '#/dictionary': dictionaryScreen,
   '#/notes': notesScreen,
   '#/settings': settingsScreen
 };

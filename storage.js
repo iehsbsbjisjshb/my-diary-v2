@@ -105,6 +105,7 @@ export const DEFAULT_STATE = {
     lastStudyDate: null,
     history: {},
     groups: [],
+    dictionary: [],
     rival: null
   },
   schedule: {
@@ -703,6 +704,7 @@ function normalizeState(parsed, prevStateForSync = null) {
     ...DEFAULT_STATE.chinese,
     ...rawChinese,
     groups: Array.isArray(rawChinese.groups) ? rawChinese.groups : [],
+    dictionary: Array.isArray(rawChinese.dictionary) ? rawChinese.dictionary : [],
     wordsTarget: (rawChinese.wordsTarget === 1200 || !rawChinese.wordsTarget) ? 3245 : rawChinese.wordsTarget,
     currentDailyGoal: rawChinese.currentDailyGoal || rawChinese.dailyGoalMinutes || 30
   };
