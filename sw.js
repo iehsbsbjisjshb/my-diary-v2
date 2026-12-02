@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diary-v2-v52';
+const CACHE_NAME = 'diary-v2-v53';
 
 const STATIC_ASSETS = [
   './',

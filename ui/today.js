@@ -166,8 +166,6 @@ export function render(container, state) {
   };
 
   const todayMinutes = (chinese.history && chinese.history[todayISO]) || 0;
-  const currentDailyGoal = chinese.currentDailyGoal || chinese.dailyGoalMinutes || 30;
-  const minutesPercent = Math.min(100, Math.round((todayMinutes / currentDailyGoal) * 100));
 
   let currentStreak = 0;
   if (chinese.lastStudyDate === todayISO || chinese.lastStudyDate === yesterdayISO) {
@@ -396,24 +394,11 @@ export function render(container, state) {
               <span class="streak-text">${currentStreak} ${getPluralDays(currentStreak)} подряд</span>
             </div>
             <div class="chinese-header-right">
-              <div class="chinese-total-badge" title="Всего времени за китайским: ${effectiveTotalMinutes} мин">
+              <div class="chinese-total-badge" title="Всего времени за китайским: ${effectiveTotalMinutes} мин${todayMinutes > 0 ? ` (сегодня +${todayMinutes} мин)` : ''}">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span>${totalHours} ч пройдено</span>
+                <span>${totalHours} ч${todayMinutes > 0 ? ` (+${todayMinutes}м)` : ' пройдено'}</span>
               </div>
               <button class="btn btn-accent btn-sm" id="btn-open-minutes-modal">+ Отметить занятие</button>
-            </div>
-          </div>
-
-          <div class="progress-block">
-            <div class="chinese-goal-line">
-              <span class="chinese-goal-tag">Цель на сегодня: <strong>${currentDailyGoal} мин</strong></span>
-            </div>
-            <div class="progress-labels">
-              <span>Китайский сегодня: <strong>${todayMinutes} / ${currentDailyGoal} мин</strong></span>
-              <span>${minutesPercent}%</span>
-            </div>
-            <div class="progress-bar-track">
-              <div class="progress-bar-fill" style="width: ${minutesPercent}%"></div>
             </div>
           </div>
 
@@ -611,17 +596,46 @@ export function render(container, state) {
               </div>
               <form id="form-add-study-session">
                 <div class="modal-field-group">
-                  <label class="form-label" for="input-study-minutes">Минут (всего) *</label>
+                  <label class="form-label" for="input-study-words">Новых слов выучено</label>
+                  <input 
+                    type="number" 
+                    inputmode="numeric" 
+                    class="form-input modal-input" 
+                    id="input-study-words" 
+                    min="0" 
+                    max="1000" 
+                    placeholder="0 (если просто повторял)" 
+                    autofocus 
+                  />
+                  <div class="quick-minutes-chips">
+                    <button type="button" class="btn-words-chip" data-words="5">+5 слов</button>
+                    <button type="button" class="btn-words-chip" data-words="10">+10 слов</button>
+                    <button type="button" class="btn-words-chip" data-words="15">+15 слов</button>
+                    <button type="button" class="btn-words-chip" data-words="20">+20 слов</button>
+                  </div>
+                </div>
+
+                <div class="modal-field-group" style="margin-top: 10px;">
+                  <label class="form-label" for="input-study-group">Тема/Группа (если учил новые слова)</label>
+                  <input 
+                    type="text" 
+                    class="form-input modal-input" 
+                    id="input-study-group" 
+                    placeholder="например: Г-1, Урок 5, Глаголы движения" 
+                  />
+                  <p class="modal-hint">Группа сохранится, и для неё автоматически создадутся задачи на повторение (+1, +3, +7 дней).</p>
+                </div>
+
+                <div class="modal-field-group" style="margin-top: 10px;">
+                  <label class="form-label" for="input-study-minutes">Сколько минут учился (для статистики, необязательно)</label>
                   <input 
                     type="number" 
                     inputmode="numeric" 
                     class="form-input modal-input" 
                     id="input-study-minutes" 
-                    min="1" 
+                    min="0" 
                     max="600" 
-                    value="30" 
-                    required 
-                    autofocus 
+                    placeholder="например, 30" 
                   />
                   <div class="quick-minutes-chips">
                     <button type="button" class="btn-chip" data-min="15">+15 мин</button>
@@ -631,37 +645,8 @@ export function render(container, state) {
                   </div>
                 </div>
 
-                <div class="modal-field-group" style="margin-top: 10px;">
-                  <label class="form-label" for="input-study-words">Новых слов выучено (необязательно)</label>
-                  <input 
-                    type="number" 
-                    inputmode="numeric" 
-                    class="form-input modal-input" 
-                    id="input-study-words" 
-                    min="0" 
-                    max="1000" 
-                    placeholder="0 (если не учил новые слова)" 
-                  />
-                  <div class="quick-minutes-chips">
-                    <button type="button" class="btn-words-chip" data-words="5">+5 слов</button>
-                    <button type="button" class="btn-words-chip" data-words="10">+10 слов</button>
-                    <button type="button" class="btn-words-chip" data-words="20">+20 слов</button>
-                  </div>
-                </div>
-
-                <div class="modal-field-group" style="margin-top: 10px;">
-                  <label class="form-label" for="input-study-group">Тема/Группа</label>
-                  <input 
-                    type="text" 
-                    class="form-input modal-input" 
-                    id="input-study-group" 
-                    placeholder="например: Г-1, Урок 5, Глаголы движения" 
-                  />
-                  <p class="modal-hint">Группа сохранится в памяти, и для неё автоматически создадутся задачи на повторение (завтра, +3 дня, +7 дней).</p>
-                </div>
-
                 <div class="modal-actions" style="margin-top: 16px;">
-                  <button type="submit" class="btn btn-accent" id="btn-submit-study">Сохранить</button>
+                  <button type="submit" class="btn btn-accent" id="btn-submit-study" disabled>Сохранить</button>
                   <button type="button" class="btn btn-secondary" id="btn-cancel-study">Отмена</button>
                 </div>
               </form>
@@ -1160,14 +1145,22 @@ function attachEventListeners(container, state, meta) {
     });
   });
 
+  const inputMinutes = container.querySelector('#input-study-minutes');
+  const inputWords = container.querySelector('#input-study-words');
+  const btnSubStudy = container.querySelector('#btn-submit-study');
+  const syncStudySubmitState = () => {
+    if (!btnSubStudy) return;
+    const m = parseInt(inputMinutes?.value, 10) || 0;
+    const w = parseInt(inputWords?.value, 10) || 0;
+    btnSubStudy.disabled = m <= 0 && w <= 0;
+  };
+
   // Чипы минут
   container.querySelectorAll('.btn-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
-      const input = container.querySelector('#input-study-minutes');
-      if (input) {
-        input.value = chip.getAttribute('data-min');
-        const btnSub = container.querySelector('#btn-submit-study');
-        if (btnSub) btnSub.disabled = false;
+      if (inputMinutes) {
+        inputMinutes.value = chip.getAttribute('data-min');
+        syncStudySubmitState();
       }
     });
   });
@@ -1175,21 +1168,15 @@ function attachEventListeners(container, state, meta) {
   // Чипы слов
   container.querySelectorAll('.btn-words-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
-      const input = container.querySelector('#input-study-words');
-      if (input) {
-        input.value = chip.getAttribute('data-words');
+      if (inputWords) {
+        inputWords.value = chip.getAttribute('data-words');
+        syncStudySubmitState();
       }
     });
   });
 
-  const inputMinutes = container.querySelector('#input-study-minutes');
-  const btnSubStudy = container.querySelector('#btn-submit-study');
-  if (inputMinutes && btnSubStudy) {
-    inputMinutes.addEventListener('input', () => {
-      const v = parseInt(inputMinutes.value, 10);
-      btnSubStudy.disabled = isNaN(v) || v < 0;
-    });
-  }
+  inputMinutes?.addEventListener('input', syncStudySubmitState);
+  inputWords?.addEventListener('input', syncStudySubmitState);
 
   // Сабмит формы занятия китайским
   container.querySelector('#form-add-study-session')?.addEventListener('submit', (e) => {
@@ -1198,7 +1185,8 @@ function attachEventListeners(container, state, meta) {
     const wordsInput = container.querySelector('#input-study-words');
     const groupInput = container.querySelector('#input-study-group');
 
-    const minutes = minutesInput?.value ? parseInt(minutesInput.value, 10) : 0;
+    let minutes = minutesInput?.value ? parseInt(minutesInput.value, 10) : 0;
+    if (isNaN(minutes) || minutes < 0) minutes = 0;
     let wordsCount = wordsInput?.value ? parseInt(wordsInput.value, 10) : 0;
     if (isNaN(wordsCount) || wordsCount < 0) wordsCount = 0;
 
@@ -1212,7 +1200,7 @@ function attachEventListeners(container, state, meta) {
     }
 
     if (minutes <= 0 && wordsCount <= 0) {
-      showToast('Укажите время занятия или количество слов', { type: 'error' });
+      showToast('Укажите количество слов или время занятия', { type: 'error' });
       return;
     }
 
@@ -1221,11 +1209,14 @@ function attachEventListeners(container, state, meta) {
     setState((prev) => {
       const chinese = { ...(prev.chinese || {}) };
       const history = { ...(chinese.history || {}) };
-      const currentTodayMinutes = history[todayISO] || 0;
-      history[todayISO] = currentTodayMinutes + minutes;
+      if (minutes > 0) {
+        const currentTodayMinutes = history[todayISO] || 0;
+        history[todayISO] = currentTodayMinutes + minutes;
+      }
 
+      const didStudy = minutes > 0 || wordsCount > 0;
       let newStreak = chinese.streak || 0;
-      if (minutes > 0 && chinese.lastStudyDate !== todayISO) {
+      if (didStudy && chinese.lastStudyDate !== todayISO) {
         if (chinese.lastStudyDate === yesterdayISO) {
           newStreak += 1;
         } else {
@@ -1274,7 +1265,7 @@ function attachEventListeners(container, state, meta) {
         totalMinutes: (chinese.totalMinutes || 0) + minutes,
         wordsLearned: (chinese.wordsLearned || 0) + wordsCount,
         streak: newStreak,
-        lastStudyDate: minutes > 0 ? todayISO : chinese.lastStudyDate,
+        lastStudyDate: didStudy ? todayISO : chinese.lastStudyDate,
         history
       };
       nextChinese.rival = triggerRivalReaction(nextChinese);

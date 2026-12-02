@@ -109,15 +109,10 @@ export function render(container, state) {
         <div class="settings-card">
           <div class="settings-card-header">
             <h3>Китайский язык</h3>
-            <p class="settings-subtext">Параметры ежедневного времени и целей по словарному запасу HSK</p>
+            <p class="settings-subtext">Словарный запас HSK и настройки дуэли с соперником</p>
           </div>
 
           <form class="settings-form" id="form-chinese-settings">
-            <div class="settings-row">
-              <label class="settings-label" for="setting-daily-minutes">Текущая динамическая цель (currentDailyGoal):</label>
-              <input type="number" class="form-input settings-input" id="setting-daily-minutes" min="15" max="180" step="5" value="${chinese.currentDailyGoal ?? chinese.dailyGoalMinutes ?? 30}" required />
-            </div>
-
             <div class="settings-row">
               <label class="settings-label" for="setting-words-target">Целевое количество слов (wordsTarget):</label>
               <input type="number" class="form-input settings-input" id="setting-words-target" min="0" max="10000" step="10" value="${chinese.wordsTarget ?? 3245}" required />
@@ -418,7 +413,6 @@ function attachEventListeners(container, state) {
   // 2. КИТАЙСКИЙ
   container.querySelector('#form-chinese-settings')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const dailyGoalMinutes = parseInt(container.querySelector('#setting-daily-minutes').value, 10);
     const wordsTarget = parseInt(container.querySelector('#setting-words-target').value, 10);
     const wordsLearned = parseInt(container.querySelector('#setting-words-learned').value, 10);
     const rivalName = (container.querySelector('#setting-rival-name')?.value || '').trim() || 'Линь';
@@ -428,9 +422,6 @@ function attachEventListeners(container, state) {
       const prevChinese = prev.chinese || {};
       const nextChinese = {
         ...prevChinese,
-        dailyGoalMinutes: isNaN(dailyGoalMinutes) ? 30 : Math.min(180, Math.max(15, dailyGoalMinutes)),
-        currentDailyGoal: isNaN(dailyGoalMinutes) ? 30 : Math.min(180, Math.max(15, dailyGoalMinutes)),
-        maxGoalReached: !isNaN(dailyGoalMinutes) && dailyGoalMinutes >= 180,
         wordsTarget: isNaN(wordsTarget) ? 3245 : wordsTarget,
         wordsLearned: isNaN(wordsLearned) ? 0 : wordsLearned
       };

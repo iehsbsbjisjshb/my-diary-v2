@@ -708,10 +708,9 @@ function normalizeState(parsed, prevStateForSync = null) {
     wordsTarget: (rawChinese.wordsTarget === 1200 || !rawChinese.wordsTarget) ? 3245 : rawChinese.wordsTarget,
     currentDailyGoal: rawChinese.currentDailyGoal || rawChinese.dailyGoalMinutes || 30
   };
-  const updatedChineseGoal = updateDynamicDailyGoal(effectiveChinese, effectiveChinese.history || {});
-  const { rival: updatedRival, changed: rivalChanged } = updateChineseRival(updatedChineseGoal);
+  const { rival: updatedRival, changed: rivalChanged } = updateChineseRival(effectiveChinese);
   const updatedChinese = {
-    ...updatedChineseGoal,
+    ...effectiveChinese,
     rival: updatedRival
   };
 
@@ -724,11 +723,9 @@ function normalizeState(parsed, prevStateForSync = null) {
   const needsPersist =
     parsed.words !== undefined ||
     rivalChanged ||
-    updatedChinese.lastGoalDate !== rawChinese.lastGoalDate ||
-    updatedChinese.currentDailyGoal !== rawChinese.currentDailyGoal ||
-    updatedChinese.maxGoalReached !== rawChinese.maxGoalReached ||
     rawChinese.wordsTarget === 1200 ||
     !Array.isArray(rawChinese.groups) ||
+    !Array.isArray(rawChinese.dictionary) ||
     synced.tasks.length !== initialTasks.length ||
     synced.homework.length !== initialHw.length;
 
