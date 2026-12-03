@@ -173,8 +173,11 @@ export function render(container, state) {
   }
 
   const wordsLearned = chinese.wordsLearned || 0;
+  const wordsWritten = chinese.wordsWritten || 0;
   const wordsTarget = chinese.wordsTarget || 3245;
   const wordsPercent = wordsTarget > 0 ? Math.min(100, Math.round((wordsLearned / wordsTarget) * 100)) : 0;
+  const writtenPercent = wordsTarget > 0 ? Math.min(100, Math.round((Math.max(wordsWritten, wordsLearned) / wordsTarget) * 100)) : 0;
+  const unlearnedWritten = Math.max(0, wordsWritten - wordsLearned);
 
   // Выученные за сегодня группы слов
   const allGroups = chinese.groups || [];
@@ -407,11 +410,16 @@ export function render(container, state) {
               ? `
             <div class="words-block">
               <div class="words-info">
-                <span>Слов: <strong>${wordsLearned} / ${wordsTarget}</strong> (${wordsPercent}%)</span>
+                <span>Выучено: <strong>${wordsLearned} / ${wordsTarget}</strong> (${wordsPercent}%)</span>
                 ${wordsPaceHint ? `<span class="words-pace-hint">${wordsPaceHint}</span>` : ''}
               </div>
-              <div class="progress-bar-track track-words">
+              <div class="progress-bar-track track-words track-words-layered">
+                ${wordsWritten > 0 ? `<div class="progress-bar-fill fill-words-written" style="width: ${writtenPercent}%"></div>` : ''}
                 <div class="progress-bar-fill fill-words" style="width: ${wordsPercent}%"></div>
+              </div>
+              <div class="words-written-info">
+                <span>В тетради написано: <strong>${wordsWritten}</strong> ${getPluralWords(wordsWritten)}</span>
+                ${unlearnedWritten > 0 ? `<span class="words-unlearned-badge">осталось выучить: ${unlearnedWritten}</span>` : ''}
               </div>
               ${
                 todayGroupsText
@@ -612,6 +620,24 @@ export function render(container, state) {
                     <button type="button" class="btn-words-chip" data-words="10">+10 слов</button>
                     <button type="button" class="btn-words-chip" data-words="15">+15 слов</button>
                     <button type="button" class="btn-words-chip" data-words="20">+20 слов</button>
+                  </div>
+                </div>
+
+                <div class="modal-field-group" style="margin-top: 10px;">
+                  <label class="form-label" for="input-study-written">Написано в тетрадь (ещё не выучено, необязательно)</label>
+                  <input 
+                    type="number" 
+                    inputmode="numeric" 
+                    class="form-input modal-input" 
+                    id="input-study-written" 
+                    min="0" 
+                    max="1000" 
+                    placeholder="0 (сколько новых выписал в тетрадь)" 
+                  />
+                  <div class="quick-minutes-chips">
+                    <button type="button" class="btn-written-chip" data-written="10">+10</button>
+                    <button type="button" class="btn-written-chip" data-written="20">+20</button>
+                    <button type="button" class="btn-written-chip" data-written="30">+30</button>
                   </div>
                 </div>
 
@@ -1147,12 +1173,14 @@ function attachEventListeners(container, state, meta) {
 
   const inputMinutes = container.querySelector('#input-study-minutes');
   const inputWords = container.querySelector('#input-study-words');
+  const inputWritten = container.querySelector('#input-study-written');
   const btnSubStudy = container.querySelector('#btn-submit-study');
   const syncStudySubmitState = () => {
     if (!btnSubStudy) return;
     const m = parseInt(inputMinutes?.value, 10) || 0;
     const w = parseInt(inputWords?.value, 10) || 0;
-    btnSubStudy.disabled = m <= 0 && w <= 0;
+    const wr = parseInt(inputWritten?.value, 10) || 0;
+    btnSubStudy.disabled = m <= 0 && w <= 0 && wr <= 0;
   };
 
   // Чипы минут
@@ -1175,20 +1203,34 @@ function attachEventListeners(container, state, meta) {
     });
   });
 
+  // Чипы написанных слов
+  container.querySelectorAll('.btn-written-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (inputWritten) {
+        inputWritten.value = chip.getAttribute('data-written');
+        syncStudySubmitState();
+      }
+    });
+  });
+
   inputMinutes?.addEventListener('input', syncStudySubmitState);
   inputWords?.addEventListener('input', syncStudySubmitState);
+  inputWritten?.addEventListener('input', syncStudySubmitState);
 
   // Сабмит формы занятия китайским
   container.querySelector('#form-add-study-session')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const minutesInput = container.querySelector('#input-study-minutes');
     const wordsInput = container.querySelector('#input-study-words');
+    const writtenInput = container.querySelector('#input-study-written');
     const groupInput = container.querySelector('#input-study-group');
 
     let minutes = minutesInput?.value ? parseInt(minutesInput.value, 10) : 0;
     if (isNaN(minutes) || minutes < 0) minutes = 0;
     let wordsCount = wordsInput?.value ? parseInt(wordsInput.value, 10) : 0;
     if (isNaN(wordsCount) || wordsCount < 0) wordsCount = 0;
+    let writtenCount = writtenInput?.value ? parseInt(writtenInput.value, 10) : 0;
+    if (isNaN(writtenCount) || writtenCount < 0) writtenCount = 0;
 
     const groupName = (groupInput?.value || '').trim();
 
@@ -1199,8 +1241,8 @@ function attachEventListeners(container, state, meta) {
       return;
     }
 
-    if (minutes <= 0 && wordsCount <= 0) {
-      showToast('Укажите количество слов или время занятия', { type: 'error' });
+    if (minutes <= 0 && wordsCount <= 0 && writtenCount <= 0) {
+      showToast('Укажите слова или время занятия', { type: 'error' });
       return;
     }
 
@@ -1214,7 +1256,7 @@ function attachEventListeners(container, state, meta) {
         history[todayISO] = currentTodayMinutes + minutes;
       }
 
-      const didStudy = minutes > 0 || wordsCount > 0;
+      const didStudy = minutes > 0 || wordsCount > 0 || writtenCount > 0;
       let newStreak = chinese.streak || 0;
       if (didStudy && chinese.lastStudyDate !== todayISO) {
         if (chinese.lastStudyDate === yesterdayISO) {
@@ -1264,6 +1306,7 @@ function attachEventListeners(container, state, meta) {
         groups: existingGroups,
         totalMinutes: (chinese.totalMinutes || 0) + minutes,
         wordsLearned: (chinese.wordsLearned || 0) + wordsCount,
+        wordsWritten: (chinese.wordsWritten || 0) + writtenCount,
         streak: newStreak,
         lastStudyDate: didStudy ? todayISO : chinese.lastStudyDate,
         history

@@ -99,6 +99,7 @@ export const DEFAULT_STATE = {
     lastGoalDate: null,
     maxGoalReached: false,
     wordsLearned: 0,
+    wordsWritten: 0,
     wordsTarget: 3245,
     totalMinutes: 0,
     streak: 0,
@@ -784,6 +785,7 @@ function normalizeState(parsed, prevStateForSync = null) {
     ...rawChinese,
     groups: Array.isArray(rawChinese.groups) ? rawChinese.groups : [],
     dictionary: Array.isArray(rawChinese.dictionary) ? rawChinese.dictionary : [],
+    wordsWritten: Math.max(0, Number(rawChinese.wordsWritten) || 0),
     wordsTarget: (rawChinese.wordsTarget === 1200 || !rawChinese.wordsTarget) ? 3245 : rawChinese.wordsTarget,
     currentDailyGoal: rawChinese.currentDailyGoal || rawChinese.dailyGoalMinutes || 30
   };

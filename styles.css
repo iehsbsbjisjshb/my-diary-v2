@@ -1550,7 +1550,7 @@ input[type="checkbox"]:checked {
   flex-wrap: wrap;
 }
 
-.btn-chip, .btn-words-chip {
+.btn-chip, .btn-words-chip, .btn-written-chip {
   flex: 1;
   min-height: 36px;
   padding: 0 0.5rem;
@@ -1563,7 +1563,7 @@ input[type="checkbox"]:checked {
   transition: background-color 0.15s, border-color 0.15s;
 }
 
-.btn-chip:hover, .btn-words-chip:hover {
+.btn-chip:hover, .btn-words-chip:hover, .btn-written-chip:hover {
   background-color: var(--surface-hover);
   border-color: var(--accent-color);
 }
@@ -4686,6 +4686,49 @@ span.flatpickr-weekday {
   font-size: 0.78rem;
   color: #6b7280;
   font-weight: 500;
+}
+
+.track-words-layered {
+  position: relative;
+}
+
+.track-words-layered .fill-words-written {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: #bfdbfe;
+  border-radius: 4px;
+}
+
+.track-words-layered .fill-words {
+  position: relative;
+  z-index: 1;
+}
+
+.words-written-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: #4b5563;
+  margin-top: 2px;
+}
+
+.words-written-info strong {
+  color: #111827;
+}
+
+.words-unlearned-badge {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #1d4ed8;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 1px 7px;
+  border-radius: 9999px;
 }
 
 .rival-duel-box {

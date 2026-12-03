@@ -120,7 +120,12 @@ export function render(container, state) {
 
             <div class="settings-row">
               <label class="settings-label" for="setting-words-learned">Выучено слов на данный момент (wordsLearned):</label>
-              <input type="number" class="form-input settings-input" id="setting-words-learned" min="0" max="10000" step="5" value="${chinese.wordsLearned ?? 0}" required />
+              <input type="number" class="form-input settings-input" id="setting-words-learned" min="0" max="10000" step="1" value="${chinese.wordsLearned ?? 0}" required />
+            </div>
+
+            <div class="settings-row">
+              <label class="settings-label" for="setting-words-written">Написано слов в тетради (wordsWritten):</label>
+              <input type="number" class="form-input settings-input" id="setting-words-written" min="0" max="10000" step="1" value="${chinese.wordsWritten ?? 0}" required />
             </div>
 
             <div class="settings-row">
@@ -424,6 +429,7 @@ function attachEventListeners(container, state) {
     e.preventDefault();
     const wordsTarget = parseInt(container.querySelector('#setting-words-target').value, 10);
     const wordsLearned = parseInt(container.querySelector('#setting-words-learned').value, 10);
+    const wordsWritten = parseInt(container.querySelector('#setting-words-written').value, 10);
     const rivalName = (container.querySelector('#setting-rival-name')?.value || '').trim() || 'Линь';
     const rivalEnabled = Boolean(container.querySelector('#setting-rival-enabled')?.checked);
 
@@ -432,7 +438,8 @@ function attachEventListeners(container, state) {
       const nextChinese = {
         ...prevChinese,
         wordsTarget: isNaN(wordsTarget) ? 3245 : wordsTarget,
-        wordsLearned: isNaN(wordsLearned) ? 0 : wordsLearned
+        wordsLearned: isNaN(wordsLearned) ? 0 : wordsLearned,
+        wordsWritten: isNaN(wordsWritten) ? 0 : Math.max(0, wordsWritten)
       };
       nextChinese.rival = prevChinese.rival
         ? { ...prevChinese.rival, name: rivalName, enabled: rivalEnabled }
